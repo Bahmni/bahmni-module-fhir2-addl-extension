@@ -241,7 +241,7 @@ public class BahmniServiceRequestTranslatorImpl implements ServiceRequestTransla
 			order.setPreviousOrder(previousOrder);
 		}
 		
-		if (ServiceRequest.ServiceRequestStatus.REVOKED.equals(resource.getStatus()) && resource.hasReplaces()) {
+		if (resource.hasReplaces()) {
 			translateStopServiceRequest(order, resource);
 		}
 	}

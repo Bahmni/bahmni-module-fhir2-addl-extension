@@ -1694,20 +1694,15 @@ public class BahmniServiceRequestTranslatorImplTest {
 	}
 	
 	@Test
-	public void toOpenmrsType_shouldNotTreatActiveRequestWithReplacesAsDiscontinuation() {
-		serviceRequest.addReplaces(new Reference("ServiceRequest/previous-order-uuid"));
-		when(conceptTranslator.toOpenmrsType(serviceRequest.getCode())).thenReturn(testConcept);
-		when(patientReferenceTranslator.toOpenmrsType(serviceRequest.getSubject())).thenReturn(testPatient);
-		when(encounterReferenceTranslator.toOpenmrsType(serviceRequest.getEncounter())).thenReturn(testEncounter);
-		when(practitionerReferenceTranslator.toOpenmrsType(serviceRequest.getRequester())).thenReturn(testProvider);
-		when(serviceRequestPriorityTranslator.toOpenmrsType(serviceRequest.getPriority())).thenReturn(Order.Urgency.ROUTINE);
-		when(orderService.getCareSettingByName(CareSetting.CareSettingType.OUTPATIENT.toString())).thenReturn(
-		    testCareSetting);
-		when(orderService.getOrderTypeByConcept(testConcept)).thenReturn(testOrderType);
+	public void toOpenmrsType_shouldTreatActiveRequestWithReplacesAsDiscontinuation() {
+		Order prior = priorOrderToCancel();
+		stubRevokedRequestReplacing(prior);
+		serviceRequest.setStatus(ServiceRequest.ServiceRequestStatus.ACTIVE);
+		serviceRequest.addReasonCode(new CodeableConcept().setText("reason"));
 		
 		Order result = translator.toOpenmrsType(serviceRequest);
 		
-		assertThat(result.getAction(), equalTo(Order.Action.NEW));
-		verifyNoInteractions(bahmniOrderReferenceTranslator);
+		assertThat(result.getAction(), equalTo(Order.Action.DISCONTINUE));
+		assertThat(result.getPreviousOrder(), equalTo(prior));
 	}
 }
