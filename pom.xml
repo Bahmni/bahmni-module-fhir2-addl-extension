@@ -50,7 +50,7 @@
 			<lombokVersion>1.18.30</lombokVersion>
 			<mockitoVersion>3.5.11</mockitoVersion>
 			<powerMockVersion>2.0.9</powerMockVersion>
-			<episodes.version>1.4.0</episodes.version>
+			<episodes.version>3.0.0-SNAPSHOT</episodes.version>
 		    <appointments.version>2.1.0</appointments.version>
 			<openmrsAtomfeedVersion>2.6.2</openmrsAtomfeedVersion>
 			<atomfeed.version>1.10.1</atomfeed.version>

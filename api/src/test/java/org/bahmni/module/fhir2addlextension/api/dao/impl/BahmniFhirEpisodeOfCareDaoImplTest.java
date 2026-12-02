@@ -55,6 +55,12 @@ public class BahmniFhirEpisodeOfCareDaoImplTest extends BaseFhir2AddlContextSens
 	}
 	
 	@Test
+	public void get_returnsOrganizationWhenOrgIdIsSet() {
+		assertThat(dao.get(EOC_1).getOrganization().getLocationId(), equalTo(1));
+		assertThat(dao.get(EOC_2).getOrganization(), nullValue());
+	}
+	
+	@Test
 	public void search_byPatient_returnsOnlyEpisodesOfThatPatient() {
 		assertThat(uuids(patientSearch(PATIENT_7)), containsInAnyOrder(EOC_2, EOC_3));
 		assertThat(uuids(patientSearch(PATIENT_2)), contains(EOC_1));

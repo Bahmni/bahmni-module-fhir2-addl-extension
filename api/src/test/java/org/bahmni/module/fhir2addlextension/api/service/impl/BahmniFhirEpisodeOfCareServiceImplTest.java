@@ -9,6 +9,7 @@ import org.bahmni.module.fhir2addlextension.api.dao.BahmniFhirEpisodeOfCareDao;
 import org.bahmni.module.fhir2addlextension.api.search.param.BahmniEpisodeOfCareSearchParams;
 import org.bahmni.module.fhir2addlextension.api.service.BahmniFhirEpisodeOfCareService;
 import org.bahmni.module.fhir2addlextension.api.translator.BahmniEpisodeOfCareTranslator;
+import org.bahmni.module.fhir2addlextension.api.translator.OrganizationReferenceTranslator;
 import org.bahmni.module.fhir2addlextension.api.translator.EpisodeOfCareStatusTranslator;
 import org.bahmni.module.fhir2addlextension.api.translator.impl.BahmniEpisodeOfCareStatusTranslatorImpl;
 import org.bahmni.module.fhir2addlextension.api.translator.impl.BahmniEpisodeOfCareTranslatorImpl;
@@ -76,6 +77,9 @@ public class BahmniFhirEpisodeOfCareServiceImplTest {
 	private PatientReferenceTranslator patientReferenceTranslator;
 	
 	@Mock
+	private OrganizationReferenceTranslator organizationReferenceTranslator;
+	
+	@Mock
 	PractitionerReferenceTranslator<Provider> providerReferenceTranslator;
 	
 	@Before
@@ -88,7 +92,7 @@ public class BahmniFhirEpisodeOfCareServiceImplTest {
 		statusTranslator.initialize();
 		
 		BahmniEpisodeOfCareTranslator episodeTranslator = new BahmniEpisodeOfCareTranslatorImpl(patientReferenceTranslator,
-		        conceptTranslator, providerReferenceTranslator, statusTranslator);
+		        conceptTranslator, providerReferenceTranslator, statusTranslator, organizationReferenceTranslator);
 		
 		episodeOfCareService = new TestBahmniFhirEpisodeOfCareServiceImpl(fhirEpisodeOfCareDao, episodeTranslator,
 		        searchQueryInclude, statusTranslator, searchQuery);
