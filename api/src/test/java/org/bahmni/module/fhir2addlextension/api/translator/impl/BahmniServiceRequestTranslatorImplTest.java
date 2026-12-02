@@ -308,6 +308,50 @@ public class BahmniServiceRequestTranslatorImplTest {
 	}
 	
 	@Test
+	public void toFhirResource_shouldReturnCodedCancellationReasonAsReasonCodeGivenDiscontinuedOrder() {
+		discontinuedOrder.setAction(Order.Action.DISCONTINUE);
+		Concept reason = new Concept();
+		discontinuedOrder.setOrderReason(reason);
+		CodeableConcept codedReason = new CodeableConcept().setText("Order no longer required");
+		when(conceptTranslator.toFhirResource(reason)).thenReturn(codedReason);
+		
+		ServiceRequest result = translator.toFhirResource(discontinuedOrder);
+		
+		assertThat(result.getReasonCode().size(), equalTo(1));
+		assertThat(result.getReasonCodeFirstRep().getText(), equalTo("Order no longer required"));
+	}
+	
+	@Test
+	public void toFhirResource_shouldReturnNonCodedCancellationReasonAsReasonCodeTextGivenDiscontinuedOrder() {
+		discontinuedOrder.setAction(Order.Action.DISCONTINUE);
+		discontinuedOrder.setOrderReasonNonCoded("Patient left");
+		
+		ServiceRequest result = translator.toFhirResource(discontinuedOrder);
+		
+		assertThat(result.getReasonCode().size(), equalTo(1));
+		assertThat(result.getReasonCodeFirstRep().getText(), equalTo("Patient left"));
+	}
+	
+	@Test
+	public void toFhirResource_shouldNotReturnReasonCodeGivenDiscontinuedOrderWithoutReason() {
+		discontinuedOrder.setAction(Order.Action.DISCONTINUE);
+		
+		ServiceRequest result = translator.toFhirResource(discontinuedOrder);
+		
+		assertThat(result.getReasonCode().isEmpty(), equalTo(true));
+	}
+	
+	@Test
+	public void toFhirResource_shouldNotReturnReasonCodeGivenOrderThatIsNotADiscontinuation() {
+		discontinuedOrder.setAction(Order.Action.REVISE);
+		discontinuedOrder.setOrderReasonNonCoded("Ignored");
+		
+		ServiceRequest result = translator.toFhirResource(discontinuedOrder);
+		
+		assertThat(result.getReasonCode().isEmpty(), equalTo(true));
+	}
+	
+	@Test
 	public void toFhirResource_shouldTranslateToFhirResourceWithReplacesFieldGivenRevisedOrder() {
 		discontinuedOrder.setAction(Order.Action.REVISE);
 		
