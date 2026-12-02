@@ -220,7 +220,7 @@ public class BahmniEpisodeOfCareTranslatorImplTest {
 		clinic.setUuid(UUID.randomUUID().toString());
 		episode.setOrganization(clinic);
 		Reference organizationReference = new Reference("Organization/" + clinic.getUuid()).setType("Organization")
-		        .setDisplay("Nairobi Clinic, Kenya");
+		        .setDisplay("Nairobi Clinic");
 		when(organizationReferenceTranslator.toFhirResource(clinic)).thenReturn(organizationReference);
 		
 		EpisodeOfCare episodeOfCare = episodeOfCareTranslator.toFhirResource(episode);

@@ -8,7 +8,6 @@ import org.openmrs.module.fhir2.FhirConstants;
 import org.openmrs.module.fhir2.api.dao.FhirLocationDao;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
-import org.springframework.util.StringUtils;
 
 import javax.annotation.Nonnull;
 
@@ -32,7 +31,7 @@ public class OrganizationReferenceTranslatorImpl implements OrganizationReferenc
 			return null;
 		}
 		return new Reference().setReference(FhirConstants.ORGANIZATION + "/" + location.getUuid())
-		        .setType(FhirConstants.ORGANIZATION).setDisplay(getDisplay(location));
+		        .setType(FhirConstants.ORGANIZATION).setDisplay(location.getName());
 	}
 	
 	@Override
@@ -46,21 +45,5 @@ public class OrganizationReferenceTranslatorImpl implements OrganizationReferenc
 		}
 		
 		return getReferenceId(reference).map(locationDao::get).orElse(null);
-	}
-	
-	private String getDisplay(Location location) {
-		String country = findCountry(location);
-		return StringUtils.hasText(country) ? location.getName() + ", " + country : location.getName();
-	}
-	
-	private String findCountry(Location location) {
-		Location current = location;
-		while (current != null) {
-			if (StringUtils.hasText(current.getCountry())) {
-				return current.getCountry();
-			}
-			current = current.getParentLocation();
-		}
-		return null;
 	}
 }

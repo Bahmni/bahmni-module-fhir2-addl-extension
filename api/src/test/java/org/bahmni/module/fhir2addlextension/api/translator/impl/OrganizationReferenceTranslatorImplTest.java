@@ -31,7 +31,7 @@ public class OrganizationReferenceTranslatorImplTest {
 	}
 	
 	@Test
-	public void toFhirResource_shouldCreateOrganizationReferenceWithNameAndCountry() {
+	public void toFhirResource_shouldCreateOrganizationReferenceWithOnlyTheLocationNameAsDisplay() {
 		Location clinic = clinic("Nairobi Clinic");
 		clinic.setCountry("Kenya");
 		
@@ -39,43 +39,12 @@ public class OrganizationReferenceTranslatorImplTest {
 		
 		assertThat(reference.getReference(), equalTo("Organization/" + clinic.getUuid()));
 		assertThat(reference.getType(), equalTo("Organization"));
-		assertThat(reference.getDisplay(), equalTo("Nairobi Clinic, Kenya"));
-	}
-	
-	@Test
-	public void toFhirResource_shouldTakeCountryFromNearestAncestorWhenLocationHasNone() {
-		Location country = new Location();
-		country.setCountry("Kenya");
-		Location region = new Location();
-		region.setParentLocation(country);
-		Location clinic = clinic("Nairobi Clinic");
-		clinic.setParentLocation(region);
-		
-		assertThat(translator.toFhirResource(clinic).getDisplay(), equalTo("Nairobi Clinic, Kenya"));
-	}
-	
-	@Test
-	public void toFhirResource_shouldUseOwnCountryBeforeParentCountry() {
-		Location parent = new Location();
-		parent.setCountry("Kenya");
-		Location clinic = clinic("Goa Clinic");
-		clinic.setCountry("India");
-		clinic.setParentLocation(parent);
-		
-		assertThat(translator.toFhirResource(clinic).getDisplay(), equalTo("Goa Clinic, India"));
+		assertThat(reference.getDisplay(), equalTo("Nairobi Clinic"));
 	}
 	
 	@Test
 	public void toFhirResource_shouldUseOnlyNameWhenNoCountryIsAvailable() {
 		assertThat(translator.toFhirResource(clinic("Nairobi Clinic")).getDisplay(), equalTo("Nairobi Clinic"));
-	}
-	
-	@Test
-	public void toFhirResource_shouldIgnoreBlankCountry() {
-		Location clinic = clinic("Nairobi Clinic");
-		clinic.setCountry("  ");
-		
-		assertThat(translator.toFhirResource(clinic).getDisplay(), equalTo("Nairobi Clinic"));
 	}
 	
 	@Test
