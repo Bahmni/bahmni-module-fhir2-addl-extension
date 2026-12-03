@@ -13,6 +13,7 @@ import org.hl7.fhir.r4.model.EpisodeOfCare;
 import org.hl7.fhir.r4.model.Extension;
 import org.hl7.fhir.r4.model.Period;
 import org.hl7.fhir.r4.model.Reference;
+import org.hl7.fhir.r4.model.StringType;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
@@ -23,6 +24,7 @@ import org.openmrs.Concept;
 import org.openmrs.ConceptName;
 import org.openmrs.Location;
 import org.openmrs.Patient;
+import org.openmrs.PatientProgram;
 import org.openmrs.Provider;
 import org.openmrs.User;
 import org.openmrs.api.context.Context;
@@ -38,6 +40,7 @@ import javax.validation.constraints.NotNull;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -209,6 +212,38 @@ public class BahmniEpisodeOfCareTranslatorImplTest {
 				reasonValueConceptList.stream().anyMatch(codeableConcept -> reasonValue1.getUuid().equals(codeableConcept.getCoding().get(0).getCode())));
 		Assert.assertTrue("Didn't find episode reason: H1N1",
 				reasonValueConceptList.stream().anyMatch(codeableConcept -> reasonValue2.getUuid().equals(codeableConcept.getCoding().get(0).getCode())));
+	}
+	
+	@Test
+	public void toFhirResource_shouldAddOneProgramReferenceExtensionPerPatientProgram() {
+		Concept episodeType = exampleConcept("Home and Community Care");
+		Episode episode = prepareTestEpisode(UUID.randomUUID().toString(), episodeType, exampleEpisodePatient());
+		PatientProgram first = new PatientProgram();
+		first.setUuid("program-1");
+		PatientProgram second = new PatientProgram();
+		second.setUuid("program-2");
+		episode.addPatientProgram(first);
+		episode.addPatientProgram(second);
+		when(conceptTranslator.toFhirResource(episodeType)).thenReturn(getCodeableConceptForConcept(episodeType));
+		
+		EpisodeOfCare episodeOfCare = episodeOfCareTranslator.toFhirResource(episode);
+		
+		List<Extension> extensions = episodeOfCare
+		        .getExtensionsByUrl(BahmniFhirConstants.FHIR_EXT_EPISODE_OF_CARE_PROGRAM_REFERENCE);
+		assertThat(extensions.stream().map(ext -> ((StringType) ext.getValue()).getValue()).collect(Collectors.toSet()),
+		    equalTo(new HashSet<>(java.util.Arrays.asList("program-1", "program-2"))));
+	}
+	
+	@Test
+	public void toFhirResource_shouldNotAddProgramReferenceExtensionWhenEpisodeHasNoPatientPrograms() {
+		Concept episodeType = exampleConcept("Home and Community Care");
+		Episode episode = prepareTestEpisode(UUID.randomUUID().toString(), episodeType, exampleEpisodePatient());
+		when(conceptTranslator.toFhirResource(episodeType)).thenReturn(getCodeableConceptForConcept(episodeType));
+		
+		EpisodeOfCare episodeOfCare = episodeOfCareTranslator.toFhirResource(episode);
+		
+		assertThat(episodeOfCare.hasExtension(BahmniFhirConstants.FHIR_EXT_EPISODE_OF_CARE_PROGRAM_REFERENCE),
+		    equalTo(false));
 	}
 	
 	@Test

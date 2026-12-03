@@ -10,11 +10,9 @@ import org.hl7.fhir.r4.model.EpisodeOfCare;
 import org.hl7.fhir.r4.model.Extension;
 import org.hl7.fhir.r4.model.Period;
 import org.hl7.fhir.r4.model.Reference;
+import org.hl7.fhir.r4.model.StringType;
 import org.hl7.fhir.r4.model.Type;
-import org.openmrs.Concept;
-import org.openmrs.Location;
-import org.openmrs.Provider;
-import org.openmrs.User;
+import org.openmrs.*;
 import org.openmrs.api.context.Context;
 import org.openmrs.module.episodes.Episode;
 import org.openmrs.module.episodes.EpisodeReason;
@@ -77,6 +75,7 @@ public class BahmniEpisodeOfCareTranslatorImpl implements BahmniEpisodeOfCareTra
 		episodeOfCare.setStatus(statusTranslator.toFhirType(episode.getStatus()));
 		episodeOfCare.setType(Collections.singletonList(conceptTranslator.toFhirResource(episode.getEpisodeType())));
 		toFhirEpisodeOfCareReasonAsExtension(episodeOfCare, episode);
+		toFhirEpisodeOfCareProgramReferences(episodeOfCare, episode);
 		toFhirEpisodeOfCareStatusHistory(episodeOfCare, episode);
 		if (episode.getCareManager() != null) {
 			episodeOfCare.setCareManager(providerReferenceTranslator.toFhirResource(episode.getCareManager()));
@@ -85,6 +84,15 @@ public class BahmniEpisodeOfCareTranslatorImpl implements BahmniEpisodeOfCareTra
 			episodeOfCare.setManagingOrganization(organizationReferenceTranslator.toFhirResource(episode.getOrganization()));
 		}
 		return episodeOfCare;
+	}
+	
+	protected void toFhirEpisodeOfCareProgramReferences(EpisodeOfCare episodeOfCare, Episode episode) {
+		if (episode.getPatientPrograms() == null) {
+			return;
+		}
+		episode.getPatientPrograms().forEach(
+		    patientProgram -> episodeOfCare.addExtension(BahmniFhirConstants.FHIR_EXT_EPISODE_OF_CARE_PROGRAM_REFERENCE,
+		        new StringType(patientProgram.getUuid())));
 	}
 	
 	protected void toFhirEpisodeOfCareStatusHistory(EpisodeOfCare episodeOfCare, Episode episode) {
