@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <dataset>
     <!-- patient 2: one active episode with encounter 6 and visits 1,2 -->
-    <episode episode_id="9001" uuid="eoc-9001-0000-0000-0000-000000000001" patient_id="2" status="ACTIVE" creator="1" date_created="2024-01-01 00:00:00.0" voided="false"/>
+    <episode episode_id="9001" uuid="eoc-9001-0000-0000-0000-000000000001" patient_id="2" status="ACTIVE" org_id="1" creator="1" date_created="2024-01-01 00:00:00.0" voided="false"/>
     <!-- patient 7: finished episode with encounters 3,4,5 and visit 8 -->
     <episode episode_id="9002" uuid="eoc-9002-0000-0000-0000-000000000002" patient_id="7" status="FINISHED" creator="1" date_created="2024-02-01 00:00:00.0" voided="false"/>
     <!-- patient 7: a second episode without any encounters or visits -->
