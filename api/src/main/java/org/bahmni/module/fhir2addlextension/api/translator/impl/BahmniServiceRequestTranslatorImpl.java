@@ -151,6 +151,8 @@ public class BahmniServiceRequestTranslatorImpl implements ServiceRequestTransla
 			serviceRequest.addNote(new Annotation().setText(order.getCommentToFulfiller()));
 		}
 
+		mapOrderReasonToFhir(order, serviceRequest);
+
 		// Add order attributes as extensions
 		if (!order.getActiveAttributes().isEmpty()) {
 			order.getActiveAttributes().forEach(attribute -> extensionTranslator.getAttributeTranslator(attribute)
@@ -241,7 +243,7 @@ public class BahmniServiceRequestTranslatorImpl implements ServiceRequestTransla
 			order.setPreviousOrder(previousOrder);
 		}
 		
-		if (ServiceRequest.ServiceRequestStatus.REVOKED.equals(resource.getStatus()) && resource.hasReplaces()) {
+		if (resource.hasReplaces()) {
 			translateStopServiceRequest(order, resource);
 		}
 	}
@@ -284,6 +286,17 @@ public class BahmniServiceRequestTranslatorImpl implements ServiceRequestTransla
 		
 		// stop date sent by the client may fall before the encounter datetime and fail validation
 		order.setDateActivated(new Date());
+	}
+	
+	private void mapOrderReasonToFhir(Order order, ServiceRequest serviceRequest) {
+		if (order.getOrderReason() != null) {
+			CodeableConcept coded = conceptTranslator.toFhirResource(order.getOrderReason());
+			if (coded != null) {
+				serviceRequest.addReasonCode(coded);
+			}
+		} else if (order.getOrderReasonNonCoded() != null && !order.getOrderReasonNonCoded().isEmpty()) {
+			serviceRequest.addReasonCode(new CodeableConcept().setText(order.getOrderReasonNonCoded()));
+		}
 	}
 	
 	private void translateCancellationReason(Order order, ServiceRequest resource) {

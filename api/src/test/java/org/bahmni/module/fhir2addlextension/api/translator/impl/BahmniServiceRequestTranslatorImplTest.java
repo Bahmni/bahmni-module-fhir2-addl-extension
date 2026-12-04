@@ -308,6 +308,51 @@ public class BahmniServiceRequestTranslatorImplTest {
 	}
 	
 	@Test
+	public void toFhirResource_shouldReturnCodedOrderReasonAsReasonCode() {
+		discontinuedOrder.setAction(Order.Action.DISCONTINUE);
+		Concept reason = new Concept();
+		discontinuedOrder.setOrderReason(reason);
+		CodeableConcept codedReason = new CodeableConcept().setText("Order no longer required");
+		when(conceptTranslator.toFhirResource(reason)).thenReturn(codedReason);
+		
+		ServiceRequest result = translator.toFhirResource(discontinuedOrder);
+		
+		assertThat(result.getReasonCode().size(), equalTo(1));
+		assertThat(result.getReasonCodeFirstRep().getText(), equalTo("Order no longer required"));
+	}
+	
+	@Test
+	public void toFhirResource_shouldReturnNonCodedOrderReasonAsReasonCodeText() {
+		discontinuedOrder.setAction(Order.Action.DISCONTINUE);
+		discontinuedOrder.setOrderReasonNonCoded("Patient left");
+		
+		ServiceRequest result = translator.toFhirResource(discontinuedOrder);
+		
+		assertThat(result.getReasonCode().size(), equalTo(1));
+		assertThat(result.getReasonCodeFirstRep().getText(), equalTo("Patient left"));
+	}
+	
+	@Test
+	public void toFhirResource_shouldNotReturnReasonCodeGivenOrderWithoutReason() {
+		discontinuedOrder.setAction(Order.Action.DISCONTINUE);
+		
+		ServiceRequest result = translator.toFhirResource(discontinuedOrder);
+		
+		assertThat(result.getReasonCode().isEmpty(), equalTo(true));
+	}
+	
+	@Test
+	public void toFhirResource_shouldReturnOrderReasonAsReasonCodeGivenNewOrder() {
+		order.setDateActivated(new Date());
+		order.setOrderReasonNonCoded("Suspected infection");
+		
+		ServiceRequest result = translator.toFhirResource(order);
+		
+		assertThat(result.getReasonCode().size(), equalTo(1));
+		assertThat(result.getReasonCodeFirstRep().getText(), equalTo("Suspected infection"));
+	}
+	
+	@Test
 	public void toFhirResource_shouldTranslateToFhirResourceWithReplacesFieldGivenRevisedOrder() {
 		discontinuedOrder.setAction(Order.Action.REVISE);
 		
@@ -1694,20 +1739,15 @@ public class BahmniServiceRequestTranslatorImplTest {
 	}
 	
 	@Test
-	public void toOpenmrsType_shouldNotTreatActiveRequestWithReplacesAsDiscontinuation() {
-		serviceRequest.addReplaces(new Reference("ServiceRequest/previous-order-uuid"));
-		when(conceptTranslator.toOpenmrsType(serviceRequest.getCode())).thenReturn(testConcept);
-		when(patientReferenceTranslator.toOpenmrsType(serviceRequest.getSubject())).thenReturn(testPatient);
-		when(encounterReferenceTranslator.toOpenmrsType(serviceRequest.getEncounter())).thenReturn(testEncounter);
-		when(practitionerReferenceTranslator.toOpenmrsType(serviceRequest.getRequester())).thenReturn(testProvider);
-		when(serviceRequestPriorityTranslator.toOpenmrsType(serviceRequest.getPriority())).thenReturn(Order.Urgency.ROUTINE);
-		when(orderService.getCareSettingByName(CareSetting.CareSettingType.OUTPATIENT.toString())).thenReturn(
-		    testCareSetting);
-		when(orderService.getOrderTypeByConcept(testConcept)).thenReturn(testOrderType);
+	public void toOpenmrsType_shouldTreatActiveRequestWithReplacesAsDiscontinuation() {
+		Order prior = priorOrderToCancel();
+		stubRevokedRequestReplacing(prior);
+		serviceRequest.setStatus(ServiceRequest.ServiceRequestStatus.ACTIVE);
+		serviceRequest.addReasonCode(new CodeableConcept().setText("reason"));
 		
 		Order result = translator.toOpenmrsType(serviceRequest);
 		
-		assertThat(result.getAction(), equalTo(Order.Action.NEW));
-		verifyNoInteractions(bahmniOrderReferenceTranslator);
+		assertThat(result.getAction(), equalTo(Order.Action.DISCONTINUE));
+		assertThat(result.getPreviousOrder(), equalTo(prior));
 	}
 }
