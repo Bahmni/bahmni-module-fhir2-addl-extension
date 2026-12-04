@@ -308,7 +308,7 @@ public class BahmniServiceRequestTranslatorImplTest {
 	}
 	
 	@Test
-	public void toFhirResource_shouldReturnCodedCancellationReasonAsReasonCodeGivenDiscontinuedOrder() {
+	public void toFhirResource_shouldReturnCodedOrderReasonAsReasonCode() {
 		discontinuedOrder.setAction(Order.Action.DISCONTINUE);
 		Concept reason = new Concept();
 		discontinuedOrder.setOrderReason(reason);
@@ -322,7 +322,7 @@ public class BahmniServiceRequestTranslatorImplTest {
 	}
 	
 	@Test
-	public void toFhirResource_shouldReturnNonCodedCancellationReasonAsReasonCodeTextGivenDiscontinuedOrder() {
+	public void toFhirResource_shouldReturnNonCodedOrderReasonAsReasonCodeText() {
 		discontinuedOrder.setAction(Order.Action.DISCONTINUE);
 		discontinuedOrder.setOrderReasonNonCoded("Patient left");
 		
@@ -333,7 +333,7 @@ public class BahmniServiceRequestTranslatorImplTest {
 	}
 	
 	@Test
-	public void toFhirResource_shouldNotReturnReasonCodeGivenDiscontinuedOrderWithoutReason() {
+	public void toFhirResource_shouldNotReturnReasonCodeGivenOrderWithoutReason() {
 		discontinuedOrder.setAction(Order.Action.DISCONTINUE);
 		
 		ServiceRequest result = translator.toFhirResource(discontinuedOrder);
@@ -342,13 +342,14 @@ public class BahmniServiceRequestTranslatorImplTest {
 	}
 	
 	@Test
-	public void toFhirResource_shouldNotReturnReasonCodeGivenOrderThatIsNotADiscontinuation() {
-		discontinuedOrder.setAction(Order.Action.REVISE);
-		discontinuedOrder.setOrderReasonNonCoded("Ignored");
+	public void toFhirResource_shouldReturnOrderReasonAsReasonCodeGivenNewOrder() {
+		order.setDateActivated(new Date());
+		order.setOrderReasonNonCoded("Suspected infection");
 		
-		ServiceRequest result = translator.toFhirResource(discontinuedOrder);
+		ServiceRequest result = translator.toFhirResource(order);
 		
-		assertThat(result.getReasonCode().isEmpty(), equalTo(true));
+		assertThat(result.getReasonCode().size(), equalTo(1));
+		assertThat(result.getReasonCodeFirstRep().getText(), equalTo("Suspected infection"));
 	}
 	
 	@Test

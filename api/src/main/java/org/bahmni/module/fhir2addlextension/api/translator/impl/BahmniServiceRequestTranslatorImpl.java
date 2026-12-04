@@ -151,9 +151,7 @@ public class BahmniServiceRequestTranslatorImpl implements ServiceRequestTransla
 			serviceRequest.addNote(new Annotation().setText(order.getCommentToFulfiller()));
 		}
 
-		if (order.getAction() == Order.Action.DISCONTINUE) {
-			mapCancellationReasonToFhir(order, serviceRequest);
-		}
+		mapOrderReasonToFhir(order, serviceRequest);
 
 		// Add order attributes as extensions
 		if (!order.getActiveAttributes().isEmpty()) {
@@ -290,7 +288,7 @@ public class BahmniServiceRequestTranslatorImpl implements ServiceRequestTransla
 		order.setDateActivated(new Date());
 	}
 	
-	private void mapCancellationReasonToFhir(Order order, ServiceRequest serviceRequest) {
+	private void mapOrderReasonToFhir(Order order, ServiceRequest serviceRequest) {
 		if (order.getOrderReason() != null) {
 			CodeableConcept coded = conceptTranslator.toFhirResource(order.getOrderReason());
 			if (coded != null) {
