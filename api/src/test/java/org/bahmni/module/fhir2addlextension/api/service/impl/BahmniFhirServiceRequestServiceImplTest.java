@@ -15,6 +15,7 @@ import org.bahmni.module.fhir2addlextension.api.context.AppContext;
 import org.bahmni.module.fhir2addlextension.api.dao.BahmniFhirServiceRequestDao;
 import org.bahmni.module.fhir2addlextension.api.dao.OrderAttributeTypeDao;
 import org.bahmni.module.fhir2addlextension.api.search.param.BahmniServiceRequestSearchParams;
+import org.bahmni.module.fhir2addlextension.api.service.ServiceRequestSaveProcessor;
 import org.hamcrest.Matchers;
 import org.hl7.fhir.instance.model.api.IBaseResource;
 import org.hl7.fhir.r4.model.CodeableConcept;
@@ -49,6 +50,7 @@ import org.openmrs.module.fhir2.api.search.param.PropParam;
 import org.openmrs.module.fhir2.api.search.param.SearchParameterMap;
 import org.openmrs.module.fhir2.api.translators.LocationReferenceTranslator;
 import org.openmrs.module.fhir2.api.translators.ServiceRequestTranslator;
+import org.springframework.beans.factory.ObjectProvider;
 
 import java.util.Collections;
 import java.util.HashSet;
@@ -159,6 +161,7 @@ public class BahmniFhirServiceRequestServiceImplTest {
 		serviceRequestService.setTranslator(translator);
 		serviceRequestService.setSearchQuery(searchQuery);
 		serviceRequestService.setSearchQueryInclude(searchQueryInclude);
+		serviceRequestService.setSaveProcessors(providerOf());
 		user = exampleUser();
 
         when(appContext.getCurrentUser()).thenReturn(user);
@@ -758,7 +761,54 @@ BahmniServiceRequestSearchParams searchParams = new BahmniServiceRequestSearchPa
         Assert.assertEquals(1, order.getActiveAttributes().size());
         Assert.assertEquals(clinic, order.getActiveAttributes().iterator().next().getValue());
     }
-	
+
+	@Test
+	public void createShouldRunSupportingProcessorsAroundSaveOfDiscontinuationOrder() {
+		Order discontinuation = new Order();
+		discontinuation.setAction(Order.Action.DISCONTINUE);
+		Order saved = new Order();
+		ServiceRequestSaveProcessor supporting = org.mockito.Mockito.mock(ServiceRequestSaveProcessor.class);
+		ServiceRequestSaveProcessor other = org.mockito.Mockito.mock(ServiceRequestSaveProcessor.class);
+		when(supporting.supports(discontinuation)).thenReturn(true);
+		when(other.supports(discontinuation)).thenReturn(false);
+		serviceRequestService.setSaveProcessors(providerOf(supporting, other));
+		ServiceRequest serviceRequest = exampleServiceRequest();
+		when(translator.toOpenmrsType(serviceRequest)).thenReturn(discontinuation);
+		when(dao.createOrUpdate(discontinuation)).thenReturn(saved);
+
+		serviceRequestService.create(serviceRequest);
+
+		org.mockito.InOrder inOrder = org.mockito.Mockito.inOrder(supporting, dao);
+		inOrder.verify(supporting).preSave(discontinuation);
+		inOrder.verify(dao).createOrUpdate(discontinuation);
+		inOrder.verify(supporting).postSave(saved);
+		verify(other, org.mockito.Mockito.never()).preSave(any());
+		verify(other, org.mockito.Mockito.never()).postSave(any());
+	}
+
+	@Test
+	public void createShouldNotRunProcessorsThatDoNotSupportTheOrder() {
+		Order newOrder = new Order();
+		newOrder.setAction(Order.Action.NEW);
+		ServiceRequestSaveProcessor processor = org.mockito.Mockito.mock(ServiceRequestSaveProcessor.class);
+		when(processor.supports(newOrder)).thenReturn(false);
+		serviceRequestService.setSaveProcessors(providerOf(processor));
+		ServiceRequest serviceRequest = exampleServiceRequest();
+		when(translator.toOpenmrsType(serviceRequest)).thenReturn(newOrder);
+
+		serviceRequestService.create(serviceRequest);
+
+		verify(processor, org.mockito.Mockito.never()).preSave(any());
+		verify(processor, org.mockito.Mockito.never()).postSave(any());
+	}
+
+	@SuppressWarnings("unchecked")
+	private ObjectProvider<ServiceRequestSaveProcessor> providerOf(ServiceRequestSaveProcessor... processors) {
+		ObjectProvider<ServiceRequestSaveProcessor> provider = org.mockito.Mockito.mock(ObjectProvider.class);
+		org.mockito.Mockito.lenient().when(provider.orderedStream()).thenAnswer(invocation -> Stream.of(processors));
+		return provider;
+	}
+
 	private ServiceRequest exampleServiceRequest() {
 		// Create test ServiceRequest
 		ServiceRequest serviceRequest = new ServiceRequest();
