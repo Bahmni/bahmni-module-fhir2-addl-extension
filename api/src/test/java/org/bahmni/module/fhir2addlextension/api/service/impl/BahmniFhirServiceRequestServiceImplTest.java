@@ -763,24 +763,23 @@ BahmniServiceRequestSearchParams searchParams = new BahmniServiceRequestSearchPa
     }
 
 	@Test
-	public void createShouldRunSupportingProcessorsAroundSaveOfDiscontinuationOrder() {
-		Order discontinuation = new Order();
-		discontinuation.setAction(Order.Action.DISCONTINUE);
+	public void createShouldRunSupportingProcessorsAroundSaveOfOrder() {
+		Order order = new Order();
 		Order saved = new Order();
 		ServiceRequestSaveProcessor supporting = org.mockito.Mockito.mock(ServiceRequestSaveProcessor.class);
 		ServiceRequestSaveProcessor other = org.mockito.Mockito.mock(ServiceRequestSaveProcessor.class);
-		when(supporting.supports(discontinuation)).thenReturn(true);
-		when(other.supports(discontinuation)).thenReturn(false);
+		when(supporting.supports(order)).thenReturn(true);
+		when(other.supports(order)).thenReturn(false);
 		serviceRequestService.setSaveProcessors(providerOf(supporting, other));
 		ServiceRequest serviceRequest = exampleServiceRequest();
-		when(translator.toOpenmrsType(serviceRequest)).thenReturn(discontinuation);
-		when(dao.createOrUpdate(discontinuation)).thenReturn(saved);
+		when(translator.toOpenmrsType(serviceRequest)).thenReturn(order);
+		when(dao.createOrUpdate(order)).thenReturn(saved);
 
 		serviceRequestService.create(serviceRequest);
 
 		org.mockito.InOrder inOrder = org.mockito.Mockito.inOrder(supporting, dao);
-		inOrder.verify(supporting).preSave(discontinuation);
-		inOrder.verify(dao).createOrUpdate(discontinuation);
+		inOrder.verify(supporting).preSave(order);
+		inOrder.verify(dao).createOrUpdate(order);
 		inOrder.verify(supporting).postSave(saved);
 		verify(other, org.mockito.Mockito.never()).preSave(any());
 		verify(other, org.mockito.Mockito.never()).postSave(any());
