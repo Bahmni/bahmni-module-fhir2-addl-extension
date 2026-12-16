@@ -18,8 +18,8 @@ public class ServiceRequestStatusTranslatorImpl implements ServiceRequestStatusT
 		return determineServiceRequestStatus(data);
 	}
 	
-	private ServiceRequest.ServiceRequestStatus revokedIfStopped(Order order, ServiceRequest.ServiceRequestStatus status) {
-		return order.getDateStopped() != null ? ServiceRequest.ServiceRequestStatus.REVOKED : status;
+	private boolean isOrderStopped(Order order) {
+		return order.getDateStopped() != null;
 	}
 	
 	private ServiceRequest.ServiceRequestStatus determineServiceRequestStatus(Order order) {
@@ -33,9 +33,11 @@ public class ServiceRequestStatusTranslatorImpl implements ServiceRequestStatusT
 					return ServiceRequest.ServiceRequestStatus.COMPLETED;
 				case RECEIVED:
 				case IN_PROGRESS:
-					return revokedIfStopped(order, ServiceRequest.ServiceRequestStatus.ACTIVE);
+					return isOrderStopped(order) ? ServiceRequest.ServiceRequestStatus.REVOKED
+					        : ServiceRequest.ServiceRequestStatus.ACTIVE;
 				case EXCEPTION:
-					return revokedIfStopped(order, ServiceRequest.ServiceRequestStatus.UNKNOWN);
+					return isOrderStopped(order) ? ServiceRequest.ServiceRequestStatus.REVOKED
+					        : ServiceRequest.ServiceRequestStatus.UNKNOWN;
 				default:
 					break;
 			}
