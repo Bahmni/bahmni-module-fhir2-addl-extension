@@ -10,6 +10,9 @@
 package org.bahmni.module.fhir2addlextension.api.translator.impl;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
@@ -19,11 +22,17 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.Date;
+import java.util.stream.Collectors;
 
 import org.bahmni.module.fhir2addlextension.api.BahmniFhirConstants;
+import org.bahmni.module.fhir2addlextension.api.dao.OrderAttributeTypeDao;
 
+import org.hl7.fhir.r4.model.CodeType;
 import org.hl7.fhir.r4.model.CodeableConcept;
+import org.hl7.fhir.r4.model.Extension;
+import org.hl7.fhir.r4.model.StringType;
 import org.hl7.fhir.r4.model.Dosage;
 import org.hl7.fhir.r4.model.MedicationRequest;
 import org.hl7.fhir.r4.model.Period;
@@ -39,6 +48,7 @@ import org.openmrs.CareSetting;
 import org.openmrs.DrugOrder;
 import org.openmrs.Encounter;
 import org.openmrs.Order;
+import org.openmrs.OrderAttributeType;
 import org.openmrs.Provider;
 import org.openmrs.api.OrderService;
 import org.openmrs.module.fhir2.api.translators.ConceptTranslator;
@@ -103,6 +113,9 @@ public class BahmniMedicationRequestTranslatorImplTest {
 	
 	@Mock
 	private MedicationRequestReferenceTranslator medicationRequestReferenceTranslator;
+	
+	@Mock
+	private OrderAttributeTypeDao orderAttributeTypeDao;
 	
 	@InjectMocks
 	private BahmniMedicationRequestTranslatorImpl translator;
@@ -239,6 +252,139 @@ public class BahmniMedicationRequestTranslatorImplTest {
 		
 		assertThat(result.getScheduledDate(), nullValue());
 		assertThat(result.getAutoExpireDate(), equalTo(endOfDay));
+	}
+	
+	// ========== FULFILMENT ACTION EXTENSIONS ==========
+	
+	private OrderAttributeType fulfilmentActionType() {
+		OrderAttributeType type = new OrderAttributeType();
+		type.setName(BahmniFhirConstants.FULFILMENT_ACTION_ORDER_ATTRIBUTE_TYPE_NAME);
+		type.setDatatypeClassname("org.openmrs.customdatatype.datatype.FreeTextDatatype");
+		return type;
+	}
+	
+	private void givenActionTypeExists() {
+		when(orderAttributeTypeDao.getOrderAttributeTypes(false)).thenReturn(
+		    Collections.singletonList(fulfilmentActionType()));
+	}
+	
+	private void addActionExtension(MedicationRequest request, String value) {
+		request.addExtension(new Extension(BahmniFhirConstants.FHIR_EXT_MEDICATION_REQUEST_FULFILMENT_ACTIONS, new CodeType(
+		        value)));
+	}
+	
+	private java.util.List<String> attributeValues(DrugOrder order) {
+		return order.getActiveAttributes().stream().map(org.openmrs.OrderAttribute::getValueReference).collect(Collectors.toList());
+	}
+	
+	@Test
+	public void toOpenmrsType_givenNoActionExtension_shouldAddNoAttributes() {
+		DrugOrder result = translator.toOpenmrsType(new DrugOrder(), buildBaseRequest());
+		
+		assertThat(result.getAttributes(), empty());
+	}
+	
+	@Test
+	public void toOpenmrsType_givenActionExtensions_shouldAddAnAttributeForEachExtension() {
+		givenActionTypeExists();
+		MedicationRequest request = buildBaseRequest();
+		addActionExtension(request, "record-administration");
+		addActionExtension(request, "dispense");
+		
+		DrugOrder result = translator.toOpenmrsType(new DrugOrder(), request);
+		
+		assertThat(result.getAttributes().size(), equalTo(2));
+		assertThat(attributeValues(result), containsInAnyOrder("record-administration", "dispense"));
+		result.getAttributes().forEach(a -> assertThat(a.getAttributeType().getName(),
+		    equalTo(BahmniFhirConstants.FULFILMENT_ACTION_ORDER_ATTRIBUTE_TYPE_NAME)));
+	}
+	
+	@Test
+	public void toOpenmrsType_givenDuplicateActionExtensions_shouldAddOnlyOneAttribute() {
+		givenActionTypeExists();
+		MedicationRequest request = buildBaseRequest();
+		addActionExtension(request, "dispense");
+		addActionExtension(request, " dispense ");
+		addActionExtension(request, "record-administration");
+		
+		DrugOrder result = translator.toOpenmrsType(new DrugOrder(), request);
+		
+		assertThat(result.getAttributes().size(), equalTo(2));
+		assertThat(attributeValues(result), containsInAnyOrder("dispense", "record-administration"));
+	}
+	
+	@Test
+	public void toOpenmrsType_givenUnrelatedExtension_shouldIgnoreIt() {
+		MedicationRequest request = buildBaseRequest();
+		request.addExtension(new Extension("http://example.com/other", new CodeType("dispense")));
+		
+		DrugOrder result = translator.toOpenmrsType(new DrugOrder(), request);
+		
+		assertThat(result.getAttributes(), empty());
+	}
+	
+	@Test
+	public void toOpenmrsType_givenActionExtensionWithNonCodeValue_shouldIgnoreIt() {
+		MedicationRequest request = buildBaseRequest();
+		request.addExtension(new Extension(BahmniFhirConstants.FHIR_EXT_MEDICATION_REQUEST_FULFILMENT_ACTIONS,
+		        new StringType("dispense")));
+		
+		DrugOrder result = translator.toOpenmrsType(new DrugOrder(), request);
+		
+		assertThat(result.getAttributes(), empty());
+	}
+	
+	@Test
+	public void toOpenmrsType_givenBlankActionValue_shouldSkipIt() {
+		givenActionTypeExists();
+		MedicationRequest request = buildBaseRequest();
+		addActionExtension(request, "  ");
+		addActionExtension(request, "dispense");
+		
+		DrugOrder result = translator.toOpenmrsType(new DrugOrder(), request);
+		
+		assertThat(attributeValues(result), contains("dispense"));
+	}
+	
+	@Test
+	public void toOpenmrsType_givenMissingAttributeType_shouldNotFailAndAddNoAttributes() {
+		when(orderAttributeTypeDao.getOrderAttributeTypes(false)).thenReturn(Collections.emptyList());
+		MedicationRequest request = buildBaseRequest();
+		addActionExtension(request, "dispense");
+		
+		DrugOrder result = translator.toOpenmrsType(new DrugOrder(), request);
+		
+		assertThat(result.getAttributes(), empty());
+	}
+	
+	@Test
+	public void toOpenmrsType_givenActionExtensionOnStopOrder_shouldAddNoAttributes() {
+		DrugOrder priorOrder = new DrugOrder();
+		priorOrder.setUuid("prior-uuid-actions-stop");
+		when(orderService.getOrderByUuid("prior-uuid-actions-stop")).thenReturn(priorOrder);
+		MedicationRequest request = buildBaseRequest();
+		request.setStatus(MedicationRequest.MedicationRequestStatus.STOPPED);
+		request.setPriorPrescription(new Reference("MedicationRequest/prior-uuid-actions-stop"));
+		addActionExtension(request, "dispense");
+		
+		DrugOrder result = translator.toOpenmrsType(new DrugOrder(), request);
+		
+		assertThat(result.getAttributes(), empty());
+	}
+	
+	@Test
+	public void toOpenmrsType_givenActionExtensionOnReviseOrder_shouldAddNoAttributes() {
+		DrugOrder priorOrder = new DrugOrder();
+		priorOrder.setUuid("prior-uuid-actions-revise");
+		when(orderService.getOrderByUuid("prior-uuid-actions-revise")).thenReturn(priorOrder);
+		MedicationRequest request = buildBaseRequest();
+		request.setStatus(MedicationRequest.MedicationRequestStatus.ACTIVE);
+		request.setPriorPrescription(new Reference("MedicationRequest/prior-uuid-actions-revise"));
+		addActionExtension(request, "dispense");
+		
+		DrugOrder result = translator.toOpenmrsType(new DrugOrder(), request);
+		
+		assertThat(result.getAttributes(), empty());
 	}
 	
 	// ========== PRIOR PRESCRIPTION (REVISE ORDERS) ==========

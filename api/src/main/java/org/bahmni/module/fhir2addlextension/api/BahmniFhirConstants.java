@@ -1,7 +1,6 @@
 package org.bahmni.module.fhir2addlextension.api;
 
 import org.hl7.fhir.r4.model.ResourceType;
-import org.openmrs.module.fhir2.FhirConstants;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -58,6 +57,8 @@ public final class BahmniFhirConstants {
 	public static final String FHIR_EXT_SERVICE_REQUEST_ATTRIBUTE_PREFIX = EXTENSION_PREFIX + "/service-request/";
 	public static final String FHIR_EXT_MEDICATION_REQUEST_DATE_STOPPED = EXTENSION_PREFIX + "/medicationRequest/dateStopped";
 	public static final String FHIR_EXT_MEDICATION_REQUEST_NOTE_CATEGORY = EXTENSION_PREFIX + "/medicationRequest/note-category";
+	public static final String FHIR_EXT_MEDICATION_REQUEST_FULFILMENT_ACTIONS = EXTENSION_PREFIX + "/medicationRequest/fulfilment-actions";
+	public static final String FULFILMENT_ACTION_ORDER_ATTRIBUTE_TYPE_NAME = "FULFILMENT_ACTION";
 	public static final String FHIR_EXT_IMAGING_STUDY_PERFORMER = EXTENSION_PREFIX + "/imaging-study/performer";
 	public static final String FHIR_EXT_IMAGING_STUDY_COMPLETION_DATE = EXTENSION_PREFIX + "/imaging-study/completion-date";
 	public static final String FHIR_EXT_IMAGING_STUDY_QUALITY_OBSERVATION = EXTENSION_PREFIX + "/imaging-study/quality-observation";

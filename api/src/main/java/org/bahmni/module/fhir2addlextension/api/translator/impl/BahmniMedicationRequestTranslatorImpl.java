@@ -4,6 +4,7 @@ import lombok.AccessLevel;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.bahmni.module.fhir2addlextension.api.BahmniFhirConstants;
+import org.bahmni.module.fhir2addlextension.api.dao.OrderAttributeTypeDao;
 import org.bahmni.module.fhir2addlextension.api.utils.BahmniFhirUtils;
 import org.hl7.fhir.r4.model.Annotation;
 import org.hl7.fhir.r4.model.CodeableConcept;
@@ -11,12 +12,15 @@ import org.hl7.fhir.r4.model.CodeType;
 import org.hl7.fhir.r4.model.DateTimeType;
 import org.hl7.fhir.r4.model.Extension;
 import org.hl7.fhir.r4.model.MedicationRequest;
+import org.hl7.fhir.r4.model.Type;
 import org.hl7.fhir.r4.model.Period;
 import org.hl7.fhir.r4.model.Timing;
 import org.openmrs.Concept;
 import org.openmrs.CareSetting;
 import org.openmrs.DrugOrder;
 import org.openmrs.Order;
+import org.openmrs.OrderAttribute;
+import org.openmrs.OrderAttributeType;
 import org.openmrs.api.OrderService;
 import org.openmrs.module.fhir2.api.translators.impl.MedicationRequestTranslatorImpl;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,7 +29,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 import javax.annotation.Nonnull;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 
 @Slf4j
 @Component
@@ -35,6 +41,10 @@ public class BahmniMedicationRequestTranslatorImpl extends MedicationRequestTran
 	@Autowired
 	@Setter(value = AccessLevel.PROTECTED)
 	private OrderService orderService;
+	
+	@Autowired
+	@Setter(value = AccessLevel.PROTECTED)
+	private OrderAttributeTypeDao orderAttributeTypeDao;
 	
 	@Override
 	public MedicationRequest toFhirResource(@Nonnull DrugOrder drugOrder) {
@@ -70,12 +80,56 @@ public class BahmniMedicationRequestTranslatorImpl extends MedicationRequestTran
 		
 		readBoundsPeriod(drugOrder, medicationRequest);
 		
+		translateActionExtensions(drugOrder, medicationRequest);
+		
 		if (drugOrder.getUrgency() != null && drugOrder.getUrgency().equals(Order.Urgency.STAT)) {
 			drugOrder.setScheduledDate(null);
 		} else if (drugOrder.getScheduledDate() != null) {
 			drugOrder.setUrgency(Order.Urgency.ON_SCHEDULED_DATE);
 		}
 		return drugOrder;
+	}
+	
+	private void translateActionExtensions(DrugOrder drugOrder, MedicationRequest medicationRequest) {
+		if (drugOrder.getAction() == Order.Action.DISCONTINUE || drugOrder.getAction() == Order.Action.REVISE) {
+			return;
+		}
+		
+		List<String> actions = new ArrayList<>();
+		for (Extension extension : medicationRequest.getExtensionsByUrl(BahmniFhirConstants.FHIR_EXT_MEDICATION_REQUEST_FULFILMENT_ACTIONS)) {
+			Type value = extension.getValue();
+			if (value instanceof CodeType && StringUtils.hasText(((CodeType) value).getValue())) {
+				String action = ((CodeType) value).getValue().trim();
+				if (actions.contains(action)) {
+					log.warn("Duplicate fulfilment action '{}' in MedicationRequest; skipping", action);
+				} else {
+					actions.add(action);
+				}
+			}
+		}
+		if (actions.isEmpty()) {
+			return;
+		}
+		
+		OrderAttributeType attributeType = findFulfilmentActionAttributeType();
+		if (attributeType == null) {
+			log.warn("Order attribute type '{}' not found; ignoring {} action extension(s)",
+			    BahmniFhirConstants.FULFILMENT_ACTION_ORDER_ATTRIBUTE_TYPE_NAME, actions.size());
+			return;
+		}
+		
+		for (String action : actions) {
+			OrderAttribute attribute = new OrderAttribute();
+			attribute.setAttributeType(attributeType);
+			attribute.setValueReferenceInternal(action);
+			drugOrder.addAttribute(attribute);
+		}
+	}
+	
+	private OrderAttributeType findFulfilmentActionAttributeType() {
+		return orderAttributeTypeDao.getOrderAttributeTypes(false).stream()
+		        .filter(t -> BahmniFhirConstants.FULFILMENT_ACTION_ORDER_ATTRIBUTE_TYPE_NAME.equals(t.getName()))
+		        .findFirst().orElse(null);
 	}
 	
 	private void readBoundsPeriod(DrugOrder drugOrder, MedicationRequest medicationRequest) {
