@@ -4,7 +4,7 @@ import lombok.AccessLevel;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.bahmni.module.fhir2addlextension.api.BahmniFhirConstants;
-import org.bahmni.module.fhir2addlextension.api.translator.MedicationRequestAttributeTranslator;
+import org.bahmni.module.fhir2addlextension.api.translator.MedicationRequestExtensionTranslator;
 import org.bahmni.module.fhir2addlextension.api.utils.BahmniFhirUtils;
 import org.hl7.fhir.r4.model.Annotation;
 import org.hl7.fhir.r4.model.CodeableConcept;
@@ -42,7 +42,7 @@ public class BahmniMedicationRequestTranslatorImpl extends MedicationRequestTran
 	
 	@Autowired
 	@Setter(value = AccessLevel.PROTECTED)
-	private MedicationRequestAttributeTranslator attributeTranslator;
+	private MedicationRequestExtensionTranslator extensionTranslator;
 	
 	@Override
 	public MedicationRequest toFhirResource(@Nonnull DrugOrder drugOrder) {
@@ -64,8 +64,8 @@ public class BahmniMedicationRequestTranslatorImpl extends MedicationRequestTran
 			mapDiscontinuationOrderToFhir(drugOrder, medicationRequest);
 		}
 		
-		drugOrder.getActiveAttributes().forEach(attribute -> medicationRequest.addExtension(attributeTranslator
-		        .toFhirResource(attribute)));
+		drugOrder.getActiveAttributes().forEach(attribute -> extensionTranslator.getAttributeTranslator(attribute)
+		        .map(translator -> translator.toFhirResource(attribute)).ifPresent(medicationRequest::addExtension));
 
 		return medicationRequest;
 	}
@@ -98,8 +98,8 @@ public class BahmniMedicationRequestTranslatorImpl extends MedicationRequestTran
 		}
 		Map<String, List<Extension>> extensionsByUrl = medicationRequest.getExtension().stream()
 		        .collect(Collectors.groupingBy(Extension::getUrl));
-		extensionsByUrl.forEach((url, extensions) -> attributeTranslator.toOpenmrsType(url, extensions)
-		        .forEach(drugOrder::addAttribute));
+		extensionsByUrl.forEach((url, extensions) -> extensionTranslator.getAttributeTranslator(url).ifPresent(
+		    translator -> translator.toOpenmrsType(url, extensions).forEach(drugOrder::addAttribute)));
 	}
 	
 	private void readBoundsPeriod(DrugOrder drugOrder, MedicationRequest medicationRequest) {

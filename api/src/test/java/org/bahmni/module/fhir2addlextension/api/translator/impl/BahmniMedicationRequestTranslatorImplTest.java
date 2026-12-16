@@ -128,7 +128,7 @@ public class BahmniMedicationRequestTranslatorImplTest {
 	@Before
 	public void setup() {
 		attributeTranslator = new MedicationRequestAttributeTranslatorImpl(orderAttributeTypeDao);
-		translator.setAttributeTranslator(attributeTranslator);
+		translator.setExtensionTranslator(new MedicationRequestExtensionTranslatorImpl(attributeTranslator));
 		when(orderService.getCareSettingByName(CareSetting.CareSettingType.OUTPATIENT.name())).thenReturn(
 		    outpatientCareSetting);
 		
