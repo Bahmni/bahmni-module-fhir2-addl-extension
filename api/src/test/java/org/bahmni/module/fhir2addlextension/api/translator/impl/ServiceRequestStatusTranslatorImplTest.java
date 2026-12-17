@@ -39,7 +39,7 @@ public class ServiceRequestStatusTranslatorImplTest {
 		order.setAction(Order.Action.NEW);
 		order.setDateActivated(minusDays(new Date(), 2));
 		order.setFulfillerStatus(Order.FulfillerStatus.EXCEPTION);
-		TestUtils.setPropertyOnObject(order, "dateStopped", new Date());
+		TestUtils.setPropertyOnObject(order, "dateStopped", minusDays(new Date(), 1));
 		ServiceRequestStatusTranslatorImpl serviceRequestStatusTranslator = new ServiceRequestStatusTranslatorImpl();
 		Assert.assertEquals(ServiceRequest.ServiceRequestStatus.REVOKED,
 		    serviceRequestStatusTranslator.toFhirResource(order));
