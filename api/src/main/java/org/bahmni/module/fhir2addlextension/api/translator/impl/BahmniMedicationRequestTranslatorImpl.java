@@ -97,6 +97,7 @@ public class BahmniMedicationRequestTranslatorImpl extends MedicationRequestTran
 			return;
 		}
 		Map<String, List<Extension>> extensionsByUrl = medicationRequest.getExtension().stream()
+		        .filter(ext -> ext.getUrl() != null)
 		        .collect(Collectors.groupingBy(Extension::getUrl));
 		extensionsByUrl.forEach((url, extensions) -> extensionTranslator.getAttributeTranslator(url).ifPresent(
 		    translator -> translator.toOpenmrsType(url, extensions).forEach(drugOrder::addAttribute)));
