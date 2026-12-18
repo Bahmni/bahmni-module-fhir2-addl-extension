@@ -545,7 +545,7 @@
                        constraintName="pk_imaging_study_quality_assessment"/>
     </changeSet>
 
-    <changeSet id="add_new_medication_fulfiler_attribute_type_20261216" author="Sidhartha" dbms="mysql,mariadb,postgresql">
+    <changeSet id="add_new_medication_fulfilment_attribute_type_20261216" author="Sidhartha" dbms="mysql,mariadb,postgresql">
         <preConditions onFail="MARK_RAN" onError="WARN">
             <tableExists tableName="order_attribute_type"/>
             <sqlCheck expectedResult="0">SELECT COUNT(*) FROM order_attribute_type WHERE name = 'Fulfilment Actions'</sqlCheck>
