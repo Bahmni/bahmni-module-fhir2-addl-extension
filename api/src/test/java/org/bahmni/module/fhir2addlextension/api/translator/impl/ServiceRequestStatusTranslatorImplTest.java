@@ -39,7 +39,7 @@ public class ServiceRequestStatusTranslatorImplTest {
 		order.setAction(Order.Action.NEW);
 		order.setDateActivated(minusDays(new Date(), 2));
 		order.setFulfillerStatus(Order.FulfillerStatus.EXCEPTION);
-		TestUtils.setPropertyOnObject(order, "dateStopped", new Date());
+		TestUtils.setPropertyOnObject(order, "dateStopped", minusDays(new Date(), 1));
 		ServiceRequestStatusTranslatorImpl serviceRequestStatusTranslator = new ServiceRequestStatusTranslatorImpl();
 		Assert.assertEquals(ServiceRequest.ServiceRequestStatus.REVOKED,
 		    serviceRequestStatusTranslator.toFhirResource(order));
@@ -133,6 +133,36 @@ public class ServiceRequestStatusTranslatorImplTest {
 		order.setAction(Order.Action.NEW);
 		Date currentDate = new Date();
 		Date dateOfActivation = minusDays(currentDate, 1);
+		order.setDateActivated(dateOfActivation);
+		TestUtils.setPropertyOnObject(order, "dateStopped", dateOfActivation);
+		ServiceRequestStatusTranslatorImpl serviceRequestStatusTranslator = new ServiceRequestStatusTranslatorImpl();
+		ServiceRequest.ServiceRequestStatus requestStatus = serviceRequestStatusTranslator.toFhirResource(order);
+		Assert.assertEquals(ServiceRequest.ServiceRequestStatus.REVOKED, requestStatus);
+	}
+	
+	@Test
+	public void shouldValidateOrderStatusAsRevokedWhenFulfillerStatusIsReceivedWithDateStopped()
+	        throws NoSuchFieldException, IllegalAccessException {
+		Order order = new Order();
+		order.setUrgency(Order.Urgency.ROUTINE);
+		order.setFulfillerStatus(Order.FulfillerStatus.RECEIVED);
+		order.setAction(Order.Action.NEW);
+		Date dateOfActivation = minusDays(new Date(), 1);
+		order.setDateActivated(dateOfActivation);
+		TestUtils.setPropertyOnObject(order, "dateStopped", dateOfActivation);
+		ServiceRequestStatusTranslatorImpl serviceRequestStatusTranslator = new ServiceRequestStatusTranslatorImpl();
+		ServiceRequest.ServiceRequestStatus requestStatus = serviceRequestStatusTranslator.toFhirResource(order);
+		Assert.assertEquals(ServiceRequest.ServiceRequestStatus.REVOKED, requestStatus);
+	}
+	
+	@Test
+	public void shouldValidateOrderStatusAsRevokedWhenFulfillerStatusIsInProgressWithDateStopped()
+	        throws NoSuchFieldException, IllegalAccessException {
+		Order order = new Order();
+		order.setUrgency(Order.Urgency.ROUTINE);
+		order.setFulfillerStatus(Order.FulfillerStatus.IN_PROGRESS);
+		order.setAction(Order.Action.NEW);
+		Date dateOfActivation = minusDays(new Date(), 1);
 		order.setDateActivated(dateOfActivation);
 		TestUtils.setPropertyOnObject(order, "dateStopped", dateOfActivation);
 		ServiceRequestStatusTranslatorImpl serviceRequestStatusTranslator = new ServiceRequestStatusTranslatorImpl();

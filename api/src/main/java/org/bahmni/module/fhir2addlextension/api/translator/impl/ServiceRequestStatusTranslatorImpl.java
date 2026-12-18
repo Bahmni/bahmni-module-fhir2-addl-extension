@@ -29,9 +29,10 @@ public class ServiceRequestStatusTranslatorImpl implements ServiceRequestStatusT
 					return ServiceRequest.ServiceRequestStatus.COMPLETED;
 				case RECEIVED:
 				case IN_PROGRESS:
-					return ServiceRequest.ServiceRequestStatus.ACTIVE;
+					return order.isDiscontinued(new Date()) ? ServiceRequest.ServiceRequestStatus.REVOKED
+					        : ServiceRequest.ServiceRequestStatus.ACTIVE;
 				case EXCEPTION:
-					return order.getDateStopped() != null ? ServiceRequest.ServiceRequestStatus.REVOKED
+					return order.isDiscontinued(new Date()) ? ServiceRequest.ServiceRequestStatus.REVOKED
 					        : ServiceRequest.ServiceRequestStatus.UNKNOWN;
 				default:
 					break;

@@ -12,6 +12,7 @@ import org.bahmni.module.fhir2addlextension.api.dao.BahmniFhirServiceRequestDao;
 import org.bahmni.module.fhir2addlextension.api.search.param.BahmniServiceRequestSearchParams;
 import org.bahmni.module.fhir2addlextension.api.service.BahmniFhirServiceRequestService;
 import org.bahmni.module.fhir2addlextension.api.service.ServiceRequestLocationReferenceResolver;
+import org.bahmni.module.fhir2addlextension.api.service.ServiceRequestSaveProcessor;
 import org.bahmni.module.fhir2addlextension.api.utils.ModuleUtils;
 import org.hl7.fhir.r4.model.Reference;
 import org.hl7.fhir.r4.model.ServiceRequest;
@@ -25,12 +26,15 @@ import org.openmrs.module.fhir2.api.search.SearchQueryInclude;
 import org.openmrs.module.fhir2.api.search.param.SearchParameterMap;
 import org.openmrs.module.fhir2.api.translators.ServiceRequestTranslator;
 import org.openmrs.module.fhir2.api.util.FhirUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.Nonnull;
 import java.util.HashSet;
+import java.util.List;
+import java.util.stream.Collectors;
 
 @Component
 @Primary
@@ -43,6 +47,9 @@ public class BahmniFhirServiceRequestServiceImpl extends BaseFhirService<Service
 	@Getter(value = AccessLevel.PROTECTED)
 	@Setter(value = AccessLevel.PACKAGE, onMethod_ = @Autowired)
 	private ServiceRequestTranslator<Order> translator;
+	
+	@Setter(value = AccessLevel.PACKAGE, onMethod_ = @Autowired)
+	private ObjectProvider<ServiceRequestSaveProcessor> saveProcessors;
 	
 	@Setter(value = AccessLevel.PACKAGE, onMethod_ = @Autowired)
 	private SearchQueryInclude<ServiceRequest> searchQueryInclude;
@@ -118,7 +125,16 @@ public class BahmniFhirServiceRequestServiceImpl extends BaseFhirService<Service
 			order.setUuid(FhirUtils.newUuid());
 		}
 		
-		return getTranslator().toFhirResource(getDao().createOrUpdate(order));
+		return getTranslator().toFhirResource(saveOrder(order));
+	}
+	
+	private Order saveOrder(Order order) {
+		List<ServiceRequestSaveProcessor> processors = saveProcessors.orderedStream()
+		        .filter(processor -> processor.supports(order)).collect(Collectors.toList());
+		processors.forEach(processor -> processor.preSave(order));
+		Order saved = getDao().createOrUpdate(order);
+		processors.forEach(processor -> processor.postSave(saved));
+		return saved;
 	}
 	
 	@Override
