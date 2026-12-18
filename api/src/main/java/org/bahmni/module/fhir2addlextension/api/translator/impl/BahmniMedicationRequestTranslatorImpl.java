@@ -4,6 +4,7 @@ import lombok.AccessLevel;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.bahmni.module.fhir2addlextension.api.BahmniFhirConstants;
+import org.bahmni.module.fhir2addlextension.api.translator.MedicationRequestExtensionTranslator;
 import org.bahmni.module.fhir2addlextension.api.utils.BahmniFhirUtils;
 import org.hl7.fhir.r4.model.Annotation;
 import org.hl7.fhir.r4.model.CodeableConcept;
@@ -26,6 +27,9 @@ import org.springframework.util.StringUtils;
 
 import javax.annotation.Nonnull;
 import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Component
@@ -35,6 +39,10 @@ public class BahmniMedicationRequestTranslatorImpl extends MedicationRequestTran
 	@Autowired
 	@Setter(value = AccessLevel.PROTECTED)
 	private OrderService orderService;
+	
+	@Autowired
+	@Setter(value = AccessLevel.PROTECTED)
+	private MedicationRequestExtensionTranslator extensionTranslator;
 	
 	@Override
 	public MedicationRequest toFhirResource(@Nonnull DrugOrder drugOrder) {
@@ -55,6 +63,9 @@ public class BahmniMedicationRequestTranslatorImpl extends MedicationRequestTran
 			        new DateTimeType(drugOrder.getDateStopped())));
 			mapDiscontinuationOrderToFhir(drugOrder, medicationRequest);
 		}
+		
+		drugOrder.getActiveAttributes().forEach(attribute -> extensionTranslator.getAttributeTranslator(attribute)
+		        .map(translator -> translator.toFhirResource(attribute)).ifPresent(medicationRequest::addExtension));
 
 		return medicationRequest;
 	}
@@ -70,12 +81,25 @@ public class BahmniMedicationRequestTranslatorImpl extends MedicationRequestTran
 		
 		readBoundsPeriod(drugOrder, medicationRequest);
 		
+		translateAttributeExtensions(drugOrder, medicationRequest);
+		
 		if (drugOrder.getUrgency() != null && drugOrder.getUrgency().equals(Order.Urgency.STAT)) {
 			drugOrder.setScheduledDate(null);
 		} else if (drugOrder.getScheduledDate() != null) {
 			drugOrder.setUrgency(Order.Urgency.ON_SCHEDULED_DATE);
 		}
 		return drugOrder;
+	}
+	
+	private void translateAttributeExtensions(DrugOrder drugOrder, MedicationRequest medicationRequest) {
+		if (drugOrder.getAction() == Order.Action.DISCONTINUE || !medicationRequest.hasExtension()) {
+			return;
+		}
+		Map<String, List<Extension>> extensionsByUrl = medicationRequest.getExtension().stream()
+		        .filter(ext -> ext.getUrl() != null)
+		        .collect(Collectors.groupingBy(Extension::getUrl));
+		extensionsByUrl.forEach((url, extensions) -> extensionTranslator.getAttributeTranslator(url).ifPresent(
+		    translator -> translator.toOpenmrsType(url, extensions).forEach(drugOrder::addAttribute)));
 	}
 	
 	private void readBoundsPeriod(DrugOrder drugOrder, MedicationRequest medicationRequest) {

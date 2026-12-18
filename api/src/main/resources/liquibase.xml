@@ -545,4 +545,23 @@
                        constraintName="pk_imaging_study_quality_assessment"/>
     </changeSet>
 
+    <changeSet id="add_new_medication_fulfilment_attribute_type_20261216" author="Sidhartha" dbms="mysql,mariadb,postgresql">
+        <preConditions onFail="MARK_RAN" onError="WARN">
+            <tableExists tableName="order_attribute_type"/>
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM order_attribute_type WHERE name = 'Fulfilment Actions'</sqlCheck>
+        </preConditions>
+        <comment>Add Fulfilment Actions order attribute type used to capture the fulfilment actions (record-administration, dispense) chosen while ordering medication. max_occurs is 2, so both values can be selected on one order.</comment>
+        <insert tableName="order_attribute_type">
+            <column name="name" value="Fulfilment Actions"/>
+            <column name="description" value="Fulfilment action (record-administration, dispense) selected when ordering medication"/>
+            <column name="datatype" value="org.openmrs.customdatatype.datatype.FreeTextDatatype"/>
+            <column name="min_occurs" valueNumeric="0"/>
+            <column name="max_occurs" valueNumeric="2"/>
+            <column name="creator" valueNumeric="1"/>
+            <column name="date_created" valueDate="CURRENT_TIMESTAMP"/>
+            <column name="retired" valueBoolean="false"/>
+            <column name="uuid" value="5aa69070-405f-4986-9943-62d851d6064d"/>
+        </insert>
+    </changeSet>
+
 </databaseChangeLog>
