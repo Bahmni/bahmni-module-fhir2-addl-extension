@@ -256,9 +256,7 @@ public class BahmniMedicationRequestTranslatorImplTest {
 		assertThat(result.getScheduledDate(), nullValue());
 		assertThat(result.getAutoExpireDate(), equalTo(endOfDay));
 	}
-	
-	// ========== FULFILMENT ACTION EXTENSIONS ==========
-	
+
 	private static final String ACTION_EXT_URL = BahmniFhirConstants.FHIR_EXT_MEDICATION_REQUEST_ATTRIBUTE_PREFIX
 	        + "fulfilment-actions";
 	
