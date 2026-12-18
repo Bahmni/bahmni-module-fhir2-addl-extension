@@ -256,7 +256,7 @@ public class BahmniMedicationRequestTranslatorImplTest {
 		assertThat(result.getScheduledDate(), nullValue());
 		assertThat(result.getAutoExpireDate(), equalTo(endOfDay));
 	}
-
+	
 	private static final String ACTION_EXT_URL = BahmniFhirConstants.FHIR_EXT_MEDICATION_REQUEST_ATTRIBUTE_PREFIX
 	        + "fulfilment-actions";
 	
@@ -336,6 +336,21 @@ public class BahmniMedicationRequestTranslatorImplTest {
 	}
 	
 	@Test
+	public void toFhirResource_givenReviseOrderWithFulfilmentAction_shouldAddExtension() {
+		DrugOrder order = new DrugOrder();
+		order.setAction(Order.Action.REVISE);
+		org.openmrs.OrderAttribute attribute = org.mockito.Mockito.mock(org.openmrs.OrderAttribute.class);
+		when(attribute.getAttributeType()).thenReturn(fulfilmentActionType());
+		when(attribute.getValue()).thenReturn("dispense");
+		order.addAttribute(attribute);
+		
+		MedicationRequest result = translator.toFhirResource(order);
+		
+		assertThat(result.getExtensionsByUrl(ACTION_EXT_URL).size(), equalTo(1));
+		assertThat(result.getExtensionsByUrl(ACTION_EXT_URL).get(0).getValue().primitiveValue(), equalTo("dispense"));
+	}
+	
+	@Test
 	public void toFhirResource_givenOrderWithFulfilmentActions_shouldAddExtensionPerAttribute() {
 		DrugOrder order = new DrugOrder();
 		for (String value : new String[] { "dispense", "record-administration" }) {
@@ -367,7 +382,8 @@ public class BahmniMedicationRequestTranslatorImplTest {
 	}
 	
 	@Test
-	public void toOpenmrsType_givenActionExtensionOnReviseOrder_shouldAddNoAttributes() {
+	public void toOpenmrsType_givenActionExtensionOnReviseOrder_shouldAddAttributes() {
+		givenActionTypeExists();
 		DrugOrder priorOrder = new DrugOrder();
 		priorOrder.setUuid("prior-uuid-actions-revise");
 		when(orderService.getOrderByUuid("prior-uuid-actions-revise")).thenReturn(priorOrder);
@@ -378,7 +394,8 @@ public class BahmniMedicationRequestTranslatorImplTest {
 		
 		DrugOrder result = translator.toOpenmrsType(new DrugOrder(), request);
 		
-		assertThat(result.getAttributes(), empty());
+		assertThat(result.getAction(), equalTo(Order.Action.REVISE));
+		assertThat(attributeValues(result), containsInAnyOrder("dispense"));
 	}
 	
 	// ========== PRIOR PRESCRIPTION (REVISE ORDERS) ==========

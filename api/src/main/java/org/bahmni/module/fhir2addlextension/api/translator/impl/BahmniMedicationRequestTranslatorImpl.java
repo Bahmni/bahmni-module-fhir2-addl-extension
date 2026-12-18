@@ -92,8 +92,7 @@ public class BahmniMedicationRequestTranslatorImpl extends MedicationRequestTran
 	}
 	
 	private void translateAttributeExtensions(DrugOrder drugOrder, MedicationRequest medicationRequest) {
-		if (drugOrder.getAction() == Order.Action.DISCONTINUE || drugOrder.getAction() == Order.Action.REVISE
-		        || !medicationRequest.hasExtension()) {
+		if (drugOrder.getAction() == Order.Action.DISCONTINUE || !medicationRequest.hasExtension()) {
 			return;
 		}
 		Map<String, List<Extension>> extensionsByUrl = medicationRequest.getExtension().stream()
