@@ -920,6 +920,28 @@ public class BahmniServiceRequestTranslatorImplTest {
 	}
 	
 	@Test
+	public void toOpenmrsType_shouldDefaultAutoExpireWindowWhenGlobalPropertyIsNotNumeric() {
+		testOrderType.setName("ADT Order");
+		Date occurrenceDate = new Date();
+		serviceRequest.setOccurrence(new DateTimeType(occurrenceDate));
+		
+		when(conceptTranslator.toOpenmrsType(serviceRequest.getCode())).thenReturn(testConcept);
+		when(patientReferenceTranslator.toOpenmrsType(serviceRequest.getSubject())).thenReturn(testPatient);
+		when(encounterReferenceTranslator.toOpenmrsType(serviceRequest.getEncounter())).thenReturn(testEncounter);
+		when(practitionerReferenceTranslator.toOpenmrsType(serviceRequest.getRequester())).thenReturn(testProvider);
+		when(serviceRequestPriorityTranslator.toOpenmrsType(serviceRequest.getPriority())).thenReturn(Order.Urgency.ROUTINE);
+		when(orderService.getCareSettingByName(CareSetting.CareSettingType.OUTPATIENT.toString())).thenReturn(
+		    testCareSetting);
+		when(orderService.getOrderTypeByConcept(testConcept)).thenReturn(testOrderType);
+		when(administrationService.getGlobalProperty("bahmni.admitOrder.visibilityWindowDays")).thenReturn("not-a-number");
+		
+		Order result = translator.toOpenmrsType(serviceRequest);
+		
+		assertThat(result, notNullValue());
+		assertThat(result.getAutoExpireDate(), equalTo(org.apache.commons.lang3.time.DateUtils.addDays(occurrenceDate, 1)));
+	}
+	
+	@Test
 	public void toOpenmrsType_shouldLeaveAutoExpireDateNullForAdtOrderWithoutOccurrence() {
 		testOrderType.setName("ADT Order");
 		serviceRequest.setOccurrence(null);

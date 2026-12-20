@@ -738,6 +738,18 @@ public class ServiceRequestValidatorImplTest {
 	}
 	
 	@Test
+	public void shouldRejectDispositionOrderWhenCurrentUserLacksAddOrdersPrivilegeEvenWithNoConfiguredRule() {
+		Concept unconfigured = stubOrderableConcept(conceptWithEmrapiMapping("NEW_DISPOSITION"), "ADT Order");
+		doReturn(new DispositionInfo("NEW_DISPOSITION", "New", null)).when(dispositionOrderTypeResolver).getDisposition(
+		    unconfigured);
+		when(currentUser.hasPrivilege("Add Orders")).thenReturn(false);
+
+		ca.uhn.fhir.rest.server.exceptions.ForbiddenOperationException exception = assertThrows(
+		    ca.uhn.fhir.rest.server.exceptions.ForbiddenOperationException.class, () -> validator.validate(serviceRequest));
+		assertEquals("Requires 'Add Orders' privilege to save a disposition order", exception.getMessage());
+	}
+	
+	@Test
 	public void shouldNotCheckAddOrdersPrivilegeForNonDispositionServiceRequest() {
 		stubOrderableConcept(concept, "Lab Order");
 		
