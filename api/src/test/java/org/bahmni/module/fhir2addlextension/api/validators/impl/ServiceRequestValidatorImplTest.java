@@ -68,6 +68,9 @@ public class ServiceRequestValidatorImplTest {
 	@Mock
 	private AppContext appContext;
 	
+	@Mock
+	private org.openmrs.User currentUser;
+	
 	private static DispositionConfig.Rule rule(boolean duplicateChecked, String closedBy, String... encounterTypes) {
 		DispositionConfig.Rule r = new DispositionConfig.Rule();
 		r.setDuplicateChecked(duplicateChecked);
@@ -120,6 +123,9 @@ public class ServiceRequestValidatorImplTest {
 			return info == null ? null : new DispositionInfo(info.getCode(), labels.get(info.getCode()), info.getRule());
 		});
 		validatorImpl.setEncounterReferenceTranslator(encounterReferenceTranslator);
+		validatorImpl.setAppContext(appContext);
+		lenient().when(appContext.getCurrentUser()).thenReturn(currentUser);
+		lenient().when(currentUser.hasPrivilege(org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
 		validator = validatorImpl;
 		
 		serviceRequest = new ServiceRequest();
@@ -717,5 +723,26 @@ public class ServiceRequestValidatorImplTest {
 		when(encounterReferenceTranslator.toOpenmrsType(serviceRequest.getEncounter())).thenReturn(null);
 		
 		validator.validate(serviceRequest);
+	}
+	
+	@Test
+	public void shouldRejectDispositionOrderWhenCurrentUserLacksAddOrdersPrivilege() {
+		stubOrderableConcept(conceptWithEmrapiMapping("ADMIT"), "ADT Order");
+		serviceRequest.setEncounter(null);
+		when(currentUser.hasPrivilege("Add Orders")).thenReturn(false);
+
+		ca.uhn.fhir.rest.server.exceptions.ForbiddenOperationException exception = assertThrows(
+		    ca.uhn.fhir.rest.server.exceptions.ForbiddenOperationException.class, () -> validator.validate(serviceRequest));
+		assertEquals("Requires 'Add Orders' privilege to save a disposition order", exception.getMessage());
+		verifyNoInteractions(encounterReferenceTranslator);
+	}
+	
+	@Test
+	public void shouldNotCheckAddOrdersPrivilegeForNonDispositionServiceRequest() {
+		stubOrderableConcept(concept, "Lab Order");
+		
+		validator.validate(serviceRequest);
+		
+		org.mockito.Mockito.verify(appContext, org.mockito.Mockito.never()).getCurrentUser();
 	}
 }

@@ -37,6 +37,7 @@ import org.openmrs.OrderType;
 import org.openmrs.Patient;
 import org.openmrs.Provider;
 import org.openmrs.User;
+import org.openmrs.api.AdministrationService;
 import org.openmrs.api.OrderService;
 import org.openmrs.api.context.Context;
 import org.openmrs.module.fhir2.FhirConstants;
@@ -161,6 +162,9 @@ public class BahmniServiceRequestTranslatorImplTest {
 	@Mock
 	private DispositionOrderTypeResolver dispositionOrderTypeResolver;
 	
+	@Mock
+	private AdministrationService administrationService;
+	
 	private Order discontinuedOrder;
 	
 	private Order order;
@@ -211,6 +215,7 @@ public class BahmniServiceRequestTranslatorImplTest {
 		translator.setLocationReferenceResolver(orderLocationReferenceResolver);
 		translator.setUserPractitionerReferenceTranslator(userPractitionerReferenceTranslator);
 		translator.setDispositionOrderTypeResolver(dispositionOrderTypeResolver);
+		translator.setAdministrationService(administrationService);
 		org.mockito.Mockito.lenient().when(dispositionOrderTypeResolver.getAdtOrderTypeName()).thenReturn("ADT Order");
 		
 		orderConcept = new Concept();
@@ -882,12 +887,57 @@ public class BahmniServiceRequestTranslatorImplTest {
 		when(orderService.getCareSettingByName(CareSetting.CareSettingType.OUTPATIENT.toString())).thenReturn(
 		    testCareSetting);
 		when(orderService.getOrderTypeByConcept(testConcept)).thenReturn(testOrderType);
+		when(administrationService.getGlobalProperty("bahmni.admitOrder.visibilityWindowDays")).thenReturn("3");
 		
 		Order result = translator.toOpenmrsType(serviceRequest);
 		
 		assertThat(result, notNullValue());
 		assertThat(result.getScheduledDate(), equalTo(occurrenceDate));
 		assertThat(result.getUrgency(), equalTo(Order.Urgency.ON_SCHEDULED_DATE));
+		assertThat(result.getAutoExpireDate(), equalTo(org.apache.commons.lang3.time.DateUtils.addDays(occurrenceDate, 3)));
+	}
+	
+	@Test
+	public void toOpenmrsType_shouldDefaultAutoExpireWindowWhenGlobalPropertyIsNotConfigured() {
+		testOrderType.setName("ADT Order");
+		Date occurrenceDate = new Date();
+		serviceRequest.setOccurrence(new DateTimeType(occurrenceDate));
+		
+		when(conceptTranslator.toOpenmrsType(serviceRequest.getCode())).thenReturn(testConcept);
+		when(patientReferenceTranslator.toOpenmrsType(serviceRequest.getSubject())).thenReturn(testPatient);
+		when(encounterReferenceTranslator.toOpenmrsType(serviceRequest.getEncounter())).thenReturn(testEncounter);
+		when(practitionerReferenceTranslator.toOpenmrsType(serviceRequest.getRequester())).thenReturn(testProvider);
+		when(serviceRequestPriorityTranslator.toOpenmrsType(serviceRequest.getPriority())).thenReturn(Order.Urgency.ROUTINE);
+		when(orderService.getCareSettingByName(CareSetting.CareSettingType.OUTPATIENT.toString())).thenReturn(
+		    testCareSetting);
+		when(orderService.getOrderTypeByConcept(testConcept)).thenReturn(testOrderType);
+		when(administrationService.getGlobalProperty("bahmni.admitOrder.visibilityWindowDays")).thenReturn(null);
+		
+		Order result = translator.toOpenmrsType(serviceRequest);
+		
+		assertThat(result, notNullValue());
+		assertThat(result.getAutoExpireDate(), equalTo(org.apache.commons.lang3.time.DateUtils.addDays(occurrenceDate, 1)));
+	}
+	
+	@Test
+	public void toOpenmrsType_shouldLeaveAutoExpireDateNullForAdtOrderWithoutOccurrence() {
+		testOrderType.setName("ADT Order");
+		serviceRequest.setOccurrence(null);
+		
+		when(conceptTranslator.toOpenmrsType(serviceRequest.getCode())).thenReturn(testConcept);
+		when(patientReferenceTranslator.toOpenmrsType(serviceRequest.getSubject())).thenReturn(testPatient);
+		when(encounterReferenceTranslator.toOpenmrsType(serviceRequest.getEncounter())).thenReturn(testEncounter);
+		when(practitionerReferenceTranslator.toOpenmrsType(serviceRequest.getRequester())).thenReturn(testProvider);
+		when(serviceRequestPriorityTranslator.toOpenmrsType(serviceRequest.getPriority())).thenReturn(Order.Urgency.ROUTINE);
+		when(orderService.getCareSettingByName(CareSetting.CareSettingType.OUTPATIENT.toString())).thenReturn(
+		    testCareSetting);
+		when(orderService.getOrderTypeByConcept(testConcept)).thenReturn(testOrderType);
+		
+		Order result = translator.toOpenmrsType(serviceRequest);
+		
+		assertThat(result, notNullValue());
+		assertThat(result.getScheduledDate(), nullValue());
+		assertThat(result.getAutoExpireDate(), nullValue());
 	}
 	
 	@Test
