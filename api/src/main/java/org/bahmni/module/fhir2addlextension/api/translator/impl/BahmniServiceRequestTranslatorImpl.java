@@ -25,11 +25,14 @@ import org.openmrs.Provider;
 import org.openmrs.CareSetting;
 import org.openmrs.User;
 import org.openmrs.ConceptName;
+import org.openmrs.api.AdministrationService;
 import org.openmrs.api.OrderService;
 import org.openmrs.module.fhir2.api.translators.*;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import javax.annotation.Nonnull;
 import java.util.ArrayList;
@@ -42,6 +45,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static org.apache.commons.lang3.Validate.notNull;
+import static org.apache.commons.lang3.time.DateUtils.addDays;
 import static org.openmrs.module.fhir2.api.translators.impl.FhirTranslatorUtils.getLastUpdated;
 import static org.openmrs.module.fhir2.api.translators.impl.FhirTranslatorUtils.getVersionId;
 import static org.openmrs.module.fhir2.api.translators.impl.ReferenceHandlingTranslator.createOrderReference;
@@ -96,6 +100,14 @@ public class BahmniServiceRequestTranslatorImpl implements ServiceRequestTransla
 	
 	@Autowired
 	private DispositionOrderTypeResolver dispositionOrderTypeResolver;
+	
+	@Autowired
+	@Qualifier("adminService")
+	private AdministrationService administrationService;
+	
+	private static final String PROP_ADMIT_ORDER_VISIBILITY_WINDOW_DAYS = "bahmni.admitOrder.visibilityWindowDays";
+	
+	private static final int DEFAULT_VISIBILITY_WINDOW_DAYS = 1;
 	
 	@Override
 	public ServiceRequest toFhirResource(@Nonnull Order order) {
@@ -219,9 +231,28 @@ public class BahmniServiceRequestTranslatorImpl implements ServiceRequestTransla
 		boolean isAdtOrder = orderType != null
 		        && dispositionOrderTypeResolver.getAdtOrderTypeName().equals(orderType.getName());
 		if (isAdtOrder && resource.hasOccurrenceDateTimeType() && resource.getOccurrenceDateTimeType().hasValue()) {
-			order.setScheduledDate(resource.getOccurrenceDateTimeType().getValue());
+			Date scheduledDate = resource.getOccurrenceDateTimeType().getValue();
+			order.setScheduledDate(scheduledDate);
 			order.setUrgency(Order.Urgency.ON_SCHEDULED_DATE);
+			order.setAutoExpireDate(autoExpireDateFor(scheduledDate));
 		}
+	}
+	
+	private Date autoExpireDateFor(Date scheduledDate) {
+		int windowDays = DEFAULT_VISIBILITY_WINDOW_DAYS;
+		String configured = administrationService.getGlobalProperty(PROP_ADMIT_ORDER_VISIBILITY_WINDOW_DAYS);
+		if (StringUtils.hasText(configured)) {
+			try {
+				windowDays = Integer.parseInt(configured.trim());
+				if (windowDays < 1) {
+					windowDays = DEFAULT_VISIBILITY_WINDOW_DAYS;
+				}
+			}
+			catch (NumberFormatException e) {
+				windowDays = DEFAULT_VISIBILITY_WINDOW_DAYS;
+			}
+		}
+		return addDays(scheduledDate, windowDays);
 	}
 	
 	private void applyNote(Order order, ServiceRequest resource) {
