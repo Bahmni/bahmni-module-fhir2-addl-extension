@@ -242,6 +242,9 @@ public class BahmniServiceRequestTranslatorImpl implements ServiceRequestTransla
 		if (StringUtils.hasText(configured)) {
 			try {
 				windowDays = Integer.parseInt(configured.trim());
+				if (windowDays < 1) {
+					windowDays = DEFAULT_VISIBILITY_WINDOW_DAYS;
+				}
 			}
 			catch (NumberFormatException e) {
 				windowDays = DEFAULT_VISIBILITY_WINDOW_DAYS;

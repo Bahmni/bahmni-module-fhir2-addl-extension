@@ -125,7 +125,7 @@ public class ServiceRequestValidatorImplTest {
 		validatorImpl.setEncounterReferenceTranslator(encounterReferenceTranslator);
 		validatorImpl.setAppContext(appContext);
 		lenient().when(appContext.getCurrentUser()).thenReturn(currentUser);
-		lenient().when(currentUser.hasPrivilege(org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
+		lenient().when(appContext.hasPrivilege(org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
 		validator = validatorImpl;
 		
 		serviceRequest = new ServiceRequest();
@@ -729,7 +729,7 @@ public class ServiceRequestValidatorImplTest {
 	public void shouldRejectDispositionOrderWhenCurrentUserLacksAddOrdersPrivilege() {
 		stubOrderableConcept(conceptWithEmrapiMapping("ADMIT"), "ADT Order");
 		serviceRequest.setEncounter(null);
-		when(currentUser.hasPrivilege("Add Orders")).thenReturn(false);
+		when(appContext.hasPrivilege("Add Orders")).thenReturn(false);
 
 		ca.uhn.fhir.rest.server.exceptions.ForbiddenOperationException exception = assertThrows(
 		    ca.uhn.fhir.rest.server.exceptions.ForbiddenOperationException.class, () -> validator.validate(serviceRequest));
@@ -742,7 +742,7 @@ public class ServiceRequestValidatorImplTest {
 		Concept unconfigured = stubOrderableConcept(conceptWithEmrapiMapping("NEW_DISPOSITION"), "ADT Order");
 		doReturn(new DispositionInfo("NEW_DISPOSITION", "New", null)).when(dispositionOrderTypeResolver).getDisposition(
 		    unconfigured);
-		when(currentUser.hasPrivilege("Add Orders")).thenReturn(false);
+		when(appContext.hasPrivilege("Add Orders")).thenReturn(false);
 
 		ca.uhn.fhir.rest.server.exceptions.ForbiddenOperationException exception = assertThrows(
 		    ca.uhn.fhir.rest.server.exceptions.ForbiddenOperationException.class, () -> validator.validate(serviceRequest));
@@ -755,6 +755,7 @@ public class ServiceRequestValidatorImplTest {
 		
 		validator.validate(serviceRequest);
 		
-		org.mockito.Mockito.verify(appContext, org.mockito.Mockito.never()).getCurrentUser();
+		org.mockito.Mockito.verify(appContext, org.mockito.Mockito.never()).hasPrivilege(
+		    org.mockito.ArgumentMatchers.anyString());
 	}
 }

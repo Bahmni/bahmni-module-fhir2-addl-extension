@@ -58,7 +58,7 @@ public class ServiceRequestValidatorImpl implements ServiceRequestValidator {
 		}
 		DispositionInfo disposition = dispositionOrderTypeResolver.getDisposition(conceptBeingOrdered);
 		if (disposition != null) {
-			if (!appContext.getCurrentUser().hasPrivilege(ADD_ORDERS_PRIVILEGE)) {
+			if (!appContext.hasPrivilege(ADD_ORDERS_PRIVILEGE)) {
 				throw new ForbiddenOperationException("Requires '" + ADD_ORDERS_PRIVILEGE
 				        + "' privilege to save a disposition order");
 			}
