@@ -41,9 +41,14 @@ import org.springframework.beans.factory.annotation.Autowired;
  * {@link BahmniDiagnosisTranslatorWiringTest} (only checks which bean is injected), this test runs
  * against the real Spring/Hibernate context: the real {@code DiagnosisTranslator} bean resolves a
  * real {@link Patient}/{@link Encounter}/{@link org.openmrs.Concept} from the standard OpenMRS test
- * dataset, and the resulting {@link Diagnosis} is saved through the real, AOP-advised
- * {@code Context.getDiagnosisService().save(...)}, which is what actually invokes core's
- * {@code DiagnosisValidator} via {@code RequiredDataAdvice}/{@code ValidateUtil}.
+ * dataset, and the resulting {@link Diagnosis} is saved through the real
+ * {@code Context.getDiagnosisService().save(...)}. That save path does NOT invoke core's
+ * {@code DiagnosisValidator} - {@code RequiredDataAdvice} only validates {@code save*}/
+ * {@code create*} methods whose name ends with the saved type's simple name, and plain {@code save}
+ * does not qualify - so a null rank is instead rejected by Hibernate's NOT NULL column constraint.
+ * The validator itself is only reached directly, via {@code ValidateUtil.validate(Object)}, which
+ * is what {@link #coreDiagnosisValidator_rejectsNullRank()} below exercises. See that test's
+ * javadoc for the full explanation.
  */
 public class BahmniDiagnosisTranslatorEndToEndTest extends BaseFhir2AddlContextSensitiveTest {
 	
@@ -105,12 +110,15 @@ public class BahmniDiagnosisTranslatorEndToEndTest extends BaseFhir2AddlContextS
 	 * diagnosis-rank extension. Translates it with the real, Spring-autowired
 	 * {@code DiagnosisTranslator} bean (verified elsewhere to be
 	 * {@link BahmniDiagnosisTranslatorImpl}) and saves the result through the real
-	 * {@code DiagnosisService.save(...)}. Before the fix this save would have thrown the same
-	 * {@code ValidationException} as {@link #coreDiagnosisValidator_rejectsNullRank()}; after the
-	 * fix it must succeed, and the persisted diagnosis must have rank 1.
+	 * {@code DiagnosisService.save(...)}. Before the fix this save would have thrown Hibernate's
+	 * {@code PropertyValueException} for the same null-rank reason documented in
+	 * {@link #coreDiagnosisValidator_rejectsNullRank()} (that test exercises core's
+	 * {@code DiagnosisValidator} directly via {@code ValidateUtil}, since the plain
+	 * {@code DiagnosisService.save} path never reaches it); after the fix this save must succeed,
+	 * and the persisted diagnosis must have rank 1.
 	 */
 	@Test
-	public void diagnosisWithoutRankExtension_translatesAndSavesSuccessfully_throughRealCoreValidator() {
+	public void diagnosisWithoutRankExtension_translatesAndSavesSuccessfully_rankPersisted() {
 		Condition condition = buildDiagnosisCondition();
 		
 		Diagnosis translated = diagnosisTranslator.toOpenmrsType(new Diagnosis(), condition);
@@ -120,9 +128,10 @@ public class BahmniDiagnosisTranslatorEndToEndTest extends BaseFhir2AddlContextS
 		try {
 			saved = Context.getDiagnosisService().save(translated);
 		}
-		catch (ValidationException e) {
-			fail("Saving a diagnosis without a rank extension must not be rejected by core's DiagnosisValidator "
-			        + "(this is the exact 400 reported in BAH-5322): " + e.getMessage());
+		catch (RuntimeException e) {
+			fail("Saving a diagnosis translated with the rank already defaulted to 1 must not be rejected "
+			        + "(this is the exact 400 reported in BAH-5322, which happened because rank was still null "
+			        + "at this point without the fix): " + e.getMessage());
 			return;
 		}
 		
