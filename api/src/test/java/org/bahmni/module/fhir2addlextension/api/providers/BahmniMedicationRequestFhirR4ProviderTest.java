@@ -1,18 +1,36 @@
 package org.bahmni.module.fhir2addlextension.api.providers;
 
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.sameInstance;
+import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ca.uhn.fhir.model.api.Include;
+import ca.uhn.fhir.rest.api.SortSpec;
+import ca.uhn.fhir.rest.param.DateRangeParam;
+import ca.uhn.fhir.rest.param.ReferenceAndListParam;
+import ca.uhn.fhir.rest.param.ReferenceOrListParam;
+import ca.uhn.fhir.rest.param.ReferenceParam;
+import ca.uhn.fhir.rest.param.TokenAndListParam;
+import ca.uhn.fhir.rest.param.TokenOrListParam;
+import ca.uhn.fhir.rest.server.exceptions.InvalidRequestException;
+import org.bahmni.module.fhir2addlextension.api.search.MedicationRequestSearchGuard;
 import org.bahmni.module.fhir2addlextension.api.search.param.BahmniMedicationRequestSearchParams;
 import org.hl7.fhir.r4.model.MedicationRequest;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
 import org.openmrs.module.fhir2.api.FhirMedicationRequestService;
 
+import java.util.Date;
 import java.util.HashSet;
 
 @RunWith(MockitoJUnitRunner.class)
@@ -41,7 +59,7 @@ public class BahmniMedicationRequestFhirR4ProviderTest {
 		when(fhirMedicationRequestService.searchForMedicationRequests(any(BahmniMedicationRequestSearchParams.class)))
 		    .thenReturn(null);
 
-		provider.searchForMedicationRequestsWithLocation(null, null, null, null, null, null, null, null, null, null,
+		provider.searchForMedicationRequestsWithLocation(scopedToPatient(), null, null, null, null, null, null, null, null, null,
 		    null, null, new HashSet<>(), new HashSet<>(), null);
 
 		verify(fhirMedicationRequestService).searchForMedicationRequests(any(BahmniMedicationRequestSearchParams.class));
@@ -52,7 +70,7 @@ public class BahmniMedicationRequestFhirR4ProviderTest {
 		when(fhirMedicationRequestService.searchForMedicationRequests(any(BahmniMedicationRequestSearchParams.class)))
 		    .thenReturn(null);
 
-		provider.searchForMedicationRequestsWithLocation(null, null, null, null, null, null, null, null, null, null,
+		provider.searchForMedicationRequestsWithLocation(scopedToPatient(), null, null, null, null, null, null, null, null, null,
 		    null, null, new HashSet<>(), new HashSet<>(), null);
 
 		verify(fhirMedicationRequestService).searchForMedicationRequests(any(BahmniMedicationRequestSearchParams.class));
@@ -207,5 +225,133 @@ public class BahmniMedicationRequestFhirR4ProviderTest {
 		    null, null, new HashSet<>(), new HashSet<>(), null);
 
 		verify(fhirMedicationRequestService).searchForMedicationRequests(any(BahmniMedicationRequestSearchParams.class));
+	}
+	
+	// ---- searches must be scoped to a patient, encounter, visit or _id (BAH-5406) ----
+	
+	private static ReferenceAndListParam ref(String type, String id) {
+		return new ReferenceAndListParam().addAnd(new ReferenceOrListParam().add(new ReferenceParam(type, id)));
+	}
+	
+	private static ReferenceAndListParam scopedToPatient() {
+		return ref("Patient", "pat-1");
+	}
+	
+	private void assertRejected(ReferenceAndListParam patient, ReferenceAndListParam subject,
+	        ReferenceAndListParam encounter, TokenAndListParam code, ReferenceAndListParam requester, TokenAndListParam id,
+	        TokenAndListParam status, ReferenceAndListParam location, ReferenceAndListParam visit,
+	        DateRangeParam lastUpdated) {
+		InvalidRequestException e = assertThrows(InvalidRequestException.class, () -> provider
+		        .searchForMedicationRequestsWithLocation(patient, subject, encounter, code, requester, null, id, status,
+		            null, location, visit, lastUpdated, new HashSet<>(), new HashSet<>(), null));
+
+		assertThat(e.getMessage(), equalTo(MedicationRequestSearchGuard.MISSING_FILTER_MESSAGE));
+		verifyNoInteractions(fhirMedicationRequestService);
+	}
+	
+	@Test
+	public void search_withoutAnyParameter_shouldBeRejectedWithoutQueryingTheService() {
+		assertRejected(null, null, null, null, null, null, null, null, null, null);
+	}
+	
+	@Test
+	public void search_withAnyFilterParameter_shouldBeAccepted() {
+		TokenAndListParam status = new TokenAndListParam().addAnd(new TokenOrListParam().add("active"));
+		TokenAndListParam code = new TokenAndListParam().addAnd(new TokenOrListParam().add("code-1"));
+		when(fhirMedicationRequestService.searchForMedicationRequests(any(BahmniMedicationRequestSearchParams.class)))
+		    .thenReturn(null);
+
+		// status, code, requester, location, _lastUpdated: none of them narrows to a patient, but each is a query parameter
+		provider.searchForMedicationRequestsWithLocation(null, null, null, null, null, null, null, status, null, null,
+		    null, null, new HashSet<>(), new HashSet<>(), null);
+		provider.searchForMedicationRequestsWithLocation(null, null, null, code, null, null, null, null, null, null, null,
+		    null, new HashSet<>(), new HashSet<>(), null);
+		provider.searchForMedicationRequestsWithLocation(null, null, null, null, ref("Practitioner", "prac-1"), null,
+		    null, null, null, null, null, null, new HashSet<>(), new HashSet<>(), null);
+		provider.searchForMedicationRequestsWithLocation(null, null, null, null, null, null, null, null, null,
+		    ref("Location", "loc-1"), null, null, new HashSet<>(), new HashSet<>(), null);
+		provider.searchForMedicationRequestsWithLocation(null, null, null, null, null, null, null, null, null, null,
+		    null, new DateRangeParam(new Date(), new Date()), new HashSet<>(), new HashSet<>(), null);
+
+		verify(fhirMedicationRequestService, times(5)).searchForMedicationRequests(
+		    any(BahmniMedicationRequestSearchParams.class));
+	}
+	
+	@Test
+	public void search_withOnlyIncludesAndSort_shouldBeRejectedBecauseTheyDoNotFilter() {
+		HashSet<Include> includes = new HashSet<>();
+		includes.add(new Include("MedicationRequest:" + MedicationRequest.SP_MEDICATION));
+		HashSet<Include> revIncludes = new HashSet<>();
+		revIncludes.add(new Include("MedicationDispense:prescription", true));
+
+		InvalidRequestException e = assertThrows(InvalidRequestException.class, () -> provider
+		        .searchForMedicationRequestsWithLocation(null, null, null, null, null, null, null, null, null, null,
+		            null, null, includes, revIncludes, new SortSpec("status")));
+
+		assertThat(e.getMessage(), equalTo(MedicationRequestSearchGuard.MISSING_FILTER_MESSAGE));
+		verifyNoInteractions(fhirMedicationRequestService);
+	}
+	
+	@Test
+	public void search_withEmptyParameters_shouldBeRejected() {
+		assertRejected(new ReferenceAndListParam(), new ReferenceAndListParam(), new ReferenceAndListParam(), null, null,
+		    new TokenAndListParam(), null, null, new ReferenceAndListParam(), null);
+	}
+	
+	private BahmniMedicationRequestSearchParams capturedSearchParams() {
+		ArgumentCaptor<BahmniMedicationRequestSearchParams> captor = ArgumentCaptor
+		        .forClass(BahmniMedicationRequestSearchParams.class);
+		verify(fhirMedicationRequestService).searchForMedicationRequests(captor.capture());
+		return captor.getValue();
+	}
+	
+	@Test
+	public void search_bySubject_shouldSearchByThatPatientReferenceAndPassTheDaoFilterCheck() {
+		ReferenceAndListParam subject = ref("Patient", "sub-1");
+		when(fhirMedicationRequestService.searchForMedicationRequests(any(BahmniMedicationRequestSearchParams.class)))
+		    .thenReturn(null);
+
+		provider.searchForMedicationRequestsWithLocation(null, subject, null, null, null, null, null, null, null, null,
+		    null, null, new HashSet<>(), new HashSet<>(), null);
+
+		BahmniMedicationRequestSearchParams params = capturedSearchParams();
+		assertThat(params.getPatientReference(), sameInstance(subject));
+		MedicationRequestSearchGuard.requireFilter(params.toSearchParameterMap());
+	}
+	
+	@Test
+	public void search_byId_shouldPassTheIdToTheServiceAndPassTheDaoFilterCheck() {
+		TokenAndListParam id = new TokenAndListParam().addAnd(new TokenOrListParam().add("order-uuid"));
+		when(fhirMedicationRequestService.searchForMedicationRequests(any(BahmniMedicationRequestSearchParams.class)))
+		    .thenReturn(null);
+
+		provider.searchForMedicationRequestsWithLocation(null, null, null, null, null, null, id, null, null, null, null,
+		    null, new HashSet<>(), new HashSet<>(), null);
+
+		BahmniMedicationRequestSearchParams params = capturedSearchParams();
+		assertThat(params.getId(), sameInstance(id));
+		MedicationRequestSearchGuard.requireFilter(params.toSearchParameterMap());
+	}
+	
+	@Test
+	public void search_withEachScopingParameter_shouldBeAccepted() {
+		TokenAndListParam id = new TokenAndListParam().addAnd(new TokenOrListParam().add("order-uuid"));
+		when(fhirMedicationRequestService.searchForMedicationRequests(any(BahmniMedicationRequestSearchParams.class)))
+		    .thenReturn(null);
+
+		// patient, subject, encounter, visit, _id
+		provider.searchForMedicationRequestsWithLocation(scopedToPatient(), null, null, null, null, null, null, null, null,
+		    null, null, null, new HashSet<>(), new HashSet<>(), null);
+		provider.searchForMedicationRequestsWithLocation(null, ref("Patient", "sub-1"), null, null, null, null, null, null,
+		    null, null, null, null, new HashSet<>(), new HashSet<>(), null);
+		provider.searchForMedicationRequestsWithLocation(null, null, ref("Encounter", "enc-1"), null, null, null, null,
+		    null, null, null, null, null, new HashSet<>(), new HashSet<>(), null);
+		provider.searchForMedicationRequestsWithLocation(null, null, null, null, null, null, null, null, null, null,
+		    ref("Visit", "visit-1"), null, new HashSet<>(), new HashSet<>(), null);
+		provider.searchForMedicationRequestsWithLocation(null, null, null, null, null, null, id, null, null, null, null,
+		    null, new HashSet<>(), new HashSet<>(), null);
+
+		verify(fhirMedicationRequestService, times(5)).searchForMedicationRequests(
+		    any(BahmniMedicationRequestSearchParams.class));
 	}
 }

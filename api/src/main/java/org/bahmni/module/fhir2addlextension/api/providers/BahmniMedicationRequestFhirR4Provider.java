@@ -16,6 +16,7 @@ import ca.uhn.fhir.rest.param.TokenAndListParam;
 import lombok.Setter;
 import org.apache.commons.collections.CollectionUtils;
 import org.bahmni.module.fhir2addlextension.api.BahmniFhirConstants;
+import org.bahmni.module.fhir2addlextension.api.search.MedicationRequestSearchGuard;
 import org.bahmni.module.fhir2addlextension.api.search.param.BahmniMedicationRequestSearchParams;
 import org.hl7.fhir.r4.model.Encounter;
 import org.hl7.fhir.r4.model.Location;
@@ -72,6 +73,9 @@ public class BahmniMedicationRequestFhirR4Provider extends MedicationRequestFhir
 		if (patientReference == null) {
 			patientReference = subjectReference;
 		}
+		
+		MedicationRequestSearchGuard.requireFilter(patientReference, encounterReference, code, participantReference,
+		    medicationReference, id, status, fulfillerStatus, locationReference, visitReference, lastUpdated);
 		
 		if (CollectionUtils.isEmpty(includes)) {
 			includes = null;

@@ -8,6 +8,7 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.junit.Assert.assertThrows;
 import static org.mockito.Mockito.mock;
 
 import ca.uhn.fhir.rest.param.ReferenceAndListParam;
@@ -16,9 +17,11 @@ import ca.uhn.fhir.rest.param.ReferenceParam;
 import ca.uhn.fhir.rest.param.TokenAndListParam;
 import ca.uhn.fhir.rest.param.TokenOrListParam;
 import ca.uhn.fhir.rest.param.TokenParam;
+import ca.uhn.fhir.rest.server.exceptions.InvalidRequestException;
 import org.bahmni.module.fhir2addlextension.api.BahmniFhirConstants;
 import org.bahmni.module.fhir2addlextension.api.BaseFhir2AddlContextSensitiveTest;
 import org.bahmni.module.fhir2addlextension.api.TestUtils;
+import org.bahmni.module.fhir2addlextension.api.search.MedicationRequestSearchGuard;
 import org.junit.Before;
 import org.junit.Test;
 import org.openmrs.DrugOrder;
@@ -128,9 +131,92 @@ public class BahmniFhirMedicationRequestDaoImplTest extends BaseFhir2AddlContext
 		return new ReferenceAndListParam().addAnd(new ReferenceOrListParam().add(new ReferenceParam(value)));
 	}
 	
+	/**
+	 * Searches need at least one query parameter (BAH-5406). This adds a patient filter covering
+	 * every patient of the dataset, for the tests that want to see all the drug orders.
+	 */
+	private static SearchParameterMap allPatients(SearchParameterMap params) {
+		ReferenceOrListParam patients = new ReferenceOrListParam();
+		Context.getPatientService().getAllPatients().forEach(p -> patients.add(new ReferenceParam(p.getUuid())));
+		return params.addParameter(FhirConstants.PATIENT_REFERENCE_SEARCH_HANDLER,
+		    new ReferenceAndListParam().addAnd(patients));
+	}
+	
+	private List<String> uuidsAllPatients(SearchParameterMap params) {
+		return uuids(allPatients(params));
+	}
+	
+	// ---- searches need at least one query parameter (BAH-5406) ----
+	
 	@Test
-	public void search_withoutParameters_returnsAllDrugOrdersAndNoServiceRequests() {
-		List<String> result = uuids(new SearchParameterMap());
+	public void search_withoutParameters_isRejectedInsteadOfReturningEveryDrugOrder() {
+		InvalidRequestException e = assertThrows(InvalidRequestException.class, () -> uuids(new SearchParameterMap()));
+
+		assertThat(e.getMessage(), equalTo(MedicationRequestSearchGuard.MISSING_FILTER_MESSAGE));
+	}
+	
+	@Test
+	public void search_withOnlyIncludes_isRejectedBecauseTheyDoNotFilter() {
+		SearchParameterMap params = new SearchParameterMap();
+		params.addParameter(FhirConstants.INCLUDE_SEARCH_HANDLER, new java.util.HashSet<>(java.util.Collections
+		        .singleton(new ca.uhn.fhir.model.api.Include("MedicationRequest:medication"))));
+
+		assertThrows(InvalidRequestException.class, () -> uuids(params));
+	}
+	
+	@Test
+	public void search_withAnyFilterParameter_isAccepted() {
+		// code and location do not narrow to a patient, but they are query parameters
+		assertThat(uuids(codeSearch(code(SSTRM, ""))), containsInAnyOrder(ORD_1, ORD_111, ORD_4, ORD_444));
+		assertThat(uuids(locationSearch(LOCATION_1)), containsInAnyOrder(ORD_1, ORD_111));
+	}
+	
+	@Test
+	public void search_withFilterParameterWithoutValue_isRejected() {
+		assertThrows(InvalidRequestException.class, () -> uuids(new SearchParameterMap().addParameter(
+		    FhirConstants.PATIENT_REFERENCE_SEARCH_HANDLER, new ReferenceAndListParam())));
+		assertThrows(InvalidRequestException.class, () -> uuids(new SearchParameterMap().addParameter(
+		    FhirConstants.PATIENT_REFERENCE_SEARCH_HANDLER, null)));
+	}
+	
+	@Test
+	public void search_byPatient_returnsOnlyThatPatientsDrugOrdersAndNoServiceRequests() {
+		List<String> result = uuids(new SearchParameterMap().addParameter(FhirConstants.PATIENT_REFERENCE_SEARCH_HANDLER,
+		    ref(PATIENT_7)));
+		
+		assertThat(result, containsInAnyOrder(ORD_1, ORD_111));
+		assertThat(result, not(hasItem(TEST_ORDER)));
+	}
+	
+	@Test
+	public void search_byEncounter_isAccepted() {
+		String encounterUuid = Context.getEncounterService().getEncounter(3).getUuid();
+		
+		List<String> result = uuids(new SearchParameterMap().addParameter(FhirConstants.ENCOUNTER_REFERENCE_SEARCH_HANDLER,
+		    ref(encounterUuid)));
+		
+		assertThat(result, containsInAnyOrder(ORD_1, ORD_111));
+	}
+	
+	@Test
+	public void search_byVisit_isAccepted() {
+		assertThat(
+		    uuids(new SearchParameterMap().addParameter(BahmniFhirConstants.VISIT_REFERENCE_SEARCH_HANDLER, ref(VISIT_UUID))),
+		    empty());
+	}
+	
+	@Test
+	public void search_byId_isAccepted() {
+		TokenAndListParam id = new TokenAndListParam().addAnd(new TokenOrListParam().add(new TokenParam(ORD_1)));
+		
+		assertThat(
+		    uuids(new SearchParameterMap().addParameter(FhirConstants.COMMON_SEARCH_HANDLER, FhirConstants.ID_PROPERTY, id)),
+		    containsInAnyOrder(ORD_1));
+	}
+	
+	@Test
+	public void search_acrossAllPatients_returnsAllDrugOrdersAndNoServiceRequests() {
+		List<String> result = uuidsAllPatients(new SearchParameterMap());
 		
 		assertThat(result, containsInAnyOrder(ORD_1, ORD_111, ORD_2, ORD_222, ORD_3, ORD_4, ORD_444, ORD_5));
 		assertThat(result, not(hasItem(TEST_ORDER)));
@@ -138,8 +224,8 @@ public class BahmniFhirMedicationRequestDaoImplTest extends BaseFhir2AddlContext
 	
 	@Test
 	public void search_excludesDiscontinuationOrders() {
-		assertThat(uuids(new SearchParameterMap()), not(hasItem(ORD_22)));
-		assertThat(uuids(new SearchParameterMap()), not(hasItem(ORD_44)));
+		assertThat(uuidsAllPatients(new SearchParameterMap()), not(hasItem(ORD_22)));
+		assertThat(uuidsAllPatients(new SearchParameterMap()), not(hasItem(ORD_44)));
 	}
 	
 	// ---- coded search: system-only tokens (Bahmni override) ----
@@ -268,12 +354,12 @@ public class BahmniFhirMedicationRequestDaoImplTest extends BaseFhir2AddlContext
 	}
 	
 	@Test
-	public void setupSearchParams_shouldNotCreateVisitJoinWithNullVisitReference() {
+	public void setupSearchParams_shouldRejectNullVisitReferenceWhenNothingElseScopesTheSearch() {
 		SearchParameterMap params = new SearchParameterMap();
 		params.addParameter(BahmniFhirConstants.VISIT_REFERENCE_SEARCH_HANDLER, null);
-		
-		bahmniFhirMedicationRequestDao.setupSearchParams(ctx, params);
-		
+
+		assertThrows(InvalidRequestException.class, () -> bahmniFhirMedicationRequestDao.setupSearchParams(ctx, params));
+
 		assertThat(ctx.getJoin("v").isPresent(), is(false));
 	}
 	
