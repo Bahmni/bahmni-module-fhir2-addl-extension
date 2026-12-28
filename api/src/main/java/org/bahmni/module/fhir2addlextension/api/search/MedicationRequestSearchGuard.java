@@ -11,14 +11,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Rejects MedicationRequest searches that carry no search parameter at all: without one, the search
- * returns the medication requests of every patient and visit (BAH-5406). <br/>
- * Only parameters that filter the result count. {@code _include}, {@code _revinclude},
- * {@code _sort} and {@code _count} do not narrow the result, so a request made only of them is
- * still rejected. <br/>
- * In FHIR R4 {@code patient} and {@code subject} are the same search parameter for
- * MedicationRequest, so either counts (the provider folds {@code subject} into the patient
- * reference before building the search parameters).
+ * Rejects searches that have no filtering parameter (BAH-5406). Without one, a
+ * search with no filtering parameters returns the medication requests of every patient and visit.
+ * <p>
+ * Only parameters that narrow the result count as filters. {@code _include}, {@code _revinclude},
+ * {@code _sort} and {@code _count} do not, so a search made up only of them is rejected too.
+ * <p>
  */
 public final class MedicationRequestSearchGuard {
 	
@@ -27,12 +25,6 @@ public final class MedicationRequestSearchGuard {
 	private MedicationRequestSearchGuard() {
 	}
 	
-	/**
-	 * Used at the REST boundary, where the individual search parameters are still available. Pass
-	 * every filtering parameter; do not pass includes or sort.
-	 * 
-	 * @throws InvalidRequestException (HTTP 400) when none of the parameters carries a value
-	 */
 	public static void requireFilter(Object... filterParams) {
 		for (Object param : filterParams) {
 			if (hasValue(param)) {
@@ -42,12 +34,6 @@ public final class MedicationRequestSearchGuard {
 		throw new InvalidRequestException(MISSING_FILTER_MESSAGE);
 	}
 	
-	/**
-	 * Used by the DAO, which only sees the already translated {@link SearchParameterMap}.
-	 * 
-	 * @throws InvalidRequestException (HTTP 400) when the map holds no filtering parameter with a
-	 *             value
-	 */
 	public static void requireFilter(SearchParameterMap theParams) {
 		for (Map.Entry<String, List<PropParam<?>>> entry : theParams.getParameters()) {
 			if (isNotAFilter(entry.getKey())) {
@@ -74,7 +60,6 @@ public final class MedicationRequestSearchGuard {
 		if (param instanceof DateRangeParam) {
 			return !((DateRangeParam) param).isEmpty();
 		}
-		// anything else (flags such as _exactTotal that fhir2 always adds to the map, null, ...) is not a filter
 		return false;
 	}
 }
