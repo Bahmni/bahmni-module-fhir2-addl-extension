@@ -1,7 +1,6 @@
 package org.bahmni.module.fhir2addlextension.api;
 
 import org.hl7.fhir.r4.model.ResourceType;
-import org.openmrs.module.fhir2.FhirConstants;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -45,12 +44,10 @@ public final class BahmniFhirConstants {
 					ResourceType.DocumentReference
 			))
 	);
-	public static final String HL7_CONDITION_CATEGORY_CODE_SYSTEM = FhirConstants.HL7_FHIR_CODE_SYSTEM_PREFIX + "/condition-category";
-	public static final String HL7_CONDITION_CATEGORY_CONDITION_CODE = "problem-list-item";
-	public static final String HL7_CONDITION_CATEGORY_DIAGNOSIS_CODE = "encounter-diagnosis";
 
-	public static final String CONDITION_VERIFICATION_STATUS_SEARCH_HANDLER = "condition.verification.status.handler";
 	public static final String FHIR_EXT_EPISODE_OF_CARE_REASON = EXTENSION_PREFIX + "/episode-of-care/reason";
+	public static final String FHIR_EXT_PATIENT_IDENTIFIER_PROGRAM_REFERENCE = EXTENSION_PREFIX + "/patient/identifier#program-reference";
+	public static final String FHIR_EXT_EPISODE_OF_CARE_PROGRAM_REFERENCE = EXTENSION_PREFIX + "/episode-of-care/program-reference";
 	public static final String INCLUDE_EPISODE_OF_CARE_PARAM = "episode-of-care";
 	public static final String EPISODE_OF_CARE_REFERENCE_SEARCH_PARAM = "episodeOfCare.reference.search.handler";
 	public static final String FHIR_EXT_DOCUMENT_REFERENCE_ATTRIBUTE = EXTENSION_PREFIX + "/document-reference/attribute";
@@ -60,6 +57,8 @@ public final class BahmniFhirConstants {
 	public static final String FHIR_EXT_SERVICE_REQUEST_ATTRIBUTE_PREFIX = EXTENSION_PREFIX + "/service-request/";
 	public static final String FHIR_EXT_MEDICATION_REQUEST_DATE_STOPPED = EXTENSION_PREFIX + "/medicationRequest/dateStopped";
 	public static final String FHIR_EXT_MEDICATION_REQUEST_NOTE_CATEGORY = EXTENSION_PREFIX + "/medicationRequest/note-category";
+	public static final String FHIR_EXT_MEDICATION_REQUEST_ATTRIBUTE_PREFIX = EXTENSION_PREFIX + "/medicationRequest/";
+	public static final String FULFILMENT_ACTION_ORDER_ATTRIBUTE_TYPE_NAME = "Fulfilment Actions";
 	public static final String FHIR_EXT_IMAGING_STUDY_PERFORMER = EXTENSION_PREFIX + "/imaging-study/performer";
 	public static final String FHIR_EXT_IMAGING_STUDY_COMPLETION_DATE = EXTENSION_PREFIX + "/imaging-study/completion-date";
 	public static final String FHIR_EXT_IMAGING_STUDY_QUALITY_OBSERVATION = EXTENSION_PREFIX + "/imaging-study/quality-observation";
@@ -87,6 +86,9 @@ public final class BahmniFhirConstants {
 
 	public static final String SP_ORDER_LOCATION = "location";
 	public static final String ORDER_LOCATION_SEARCH_HANDLER = "order.location.search.handler";
+
+	public static final String SP_VISIT = "visit";
+	public static final String VISIT_REFERENCE_SEARCH_HANDLER = "medication.request.visit.search.handler";
 
 	public static final String FHIR_EXT_MEDICATION_REQUEST_ADMISSION_STATUS = EXTENSION_PREFIX
 	        + "/medication-request/admission-status";

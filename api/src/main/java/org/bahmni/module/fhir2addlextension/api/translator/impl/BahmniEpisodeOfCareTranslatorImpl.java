@@ -4,15 +4,15 @@ import ca.uhn.fhir.rest.server.exceptions.InvalidRequestException;
 import org.bahmni.module.fhir2addlextension.api.BahmniFhirConstants;
 import org.bahmni.module.fhir2addlextension.api.translator.BahmniEpisodeOfCareTranslator;
 import org.bahmni.module.fhir2addlextension.api.translator.EpisodeOfCareStatusTranslator;
+import org.bahmni.module.fhir2addlextension.api.translator.OrganizationReferenceTranslator;
 import org.hl7.fhir.r4.model.CodeableConcept;
 import org.hl7.fhir.r4.model.EpisodeOfCare;
 import org.hl7.fhir.r4.model.Extension;
 import org.hl7.fhir.r4.model.Period;
 import org.hl7.fhir.r4.model.Reference;
+import org.hl7.fhir.r4.model.StringType;
 import org.hl7.fhir.r4.model.Type;
-import org.openmrs.Concept;
-import org.openmrs.Provider;
-import org.openmrs.User;
+import org.openmrs.*;
 import org.openmrs.api.context.Context;
 import org.openmrs.module.episodes.Episode;
 import org.openmrs.module.episodes.EpisodeReason;
@@ -50,14 +50,17 @@ public class BahmniEpisodeOfCareTranslatorImpl implements BahmniEpisodeOfCareTra
 	
 	private final EpisodeOfCareStatusTranslator statusTranslator;
 	
+	private final OrganizationReferenceTranslator organizationReferenceTranslator;
+	
 	@Autowired
 	public BahmniEpisodeOfCareTranslatorImpl(PatientReferenceTranslator patientReferenceTranslator,
 	    ConceptTranslator conceptTranslator, PractitionerReferenceTranslator<Provider> providerReferenceTranslator,
-	    EpisodeOfCareStatusTranslator statusTranslator) {
+	    EpisodeOfCareStatusTranslator statusTranslator, OrganizationReferenceTranslator organizationReferenceTranslator) {
 		this.patientReferenceTranslator = patientReferenceTranslator;
 		this.conceptTranslator = conceptTranslator;
 		this.providerReferenceTranslator = providerReferenceTranslator;
 		this.statusTranslator = statusTranslator;
+		this.organizationReferenceTranslator = organizationReferenceTranslator;
 	}
 	
 	@Override
@@ -72,11 +75,24 @@ public class BahmniEpisodeOfCareTranslatorImpl implements BahmniEpisodeOfCareTra
 		episodeOfCare.setStatus(statusTranslator.toFhirType(episode.getStatus()));
 		episodeOfCare.setType(Collections.singletonList(conceptTranslator.toFhirResource(episode.getEpisodeType())));
 		toFhirEpisodeOfCareReasonAsExtension(episodeOfCare, episode);
+		toFhirEpisodeOfCareProgramReferences(episodeOfCare, episode);
 		toFhirEpisodeOfCareStatusHistory(episodeOfCare, episode);
 		if (episode.getCareManager() != null) {
 			episodeOfCare.setCareManager(providerReferenceTranslator.toFhirResource(episode.getCareManager()));
 		}
+		if (episode.getOrganization() != null) {
+			episodeOfCare.setManagingOrganization(organizationReferenceTranslator.toFhirResource(episode.getOrganization()));
+		}
 		return episodeOfCare;
+	}
+	
+	protected void toFhirEpisodeOfCareProgramReferences(EpisodeOfCare episodeOfCare, Episode episode) {
+		if (episode.getPatientPrograms() == null) {
+			return;
+		}
+		episode.getPatientPrograms().forEach(
+		    patientProgram -> episodeOfCare.addExtension(BahmniFhirConstants.FHIR_EXT_EPISODE_OF_CARE_PROGRAM_REFERENCE,
+		        new StringType(patientProgram.getUuid())));
 	}
 	
 	protected void toFhirEpisodeOfCareStatusHistory(EpisodeOfCare episodeOfCare, Episode episode) {
@@ -200,6 +216,12 @@ public class BahmniEpisodeOfCareTranslatorImpl implements BahmniEpisodeOfCareTra
         //TODO - if the date in future, planned, if date is today - active
         if (episode.getStatus() == null) {
             episode.setStatus(Episode.Status.ACTIVE);
+        }
+        if (episodeOfCare.hasManagingOrganization()) {
+            Location organization = organizationReferenceTranslator.toOpenmrsType(episodeOfCare.getManagingOrganization());
+            if (organization != null) {
+                episode.setOrganization(organization);
+            }
         }
         toOpenmrsEpisodeReason(episode, episodeOfCare, authenticatedUser);
         return episode;

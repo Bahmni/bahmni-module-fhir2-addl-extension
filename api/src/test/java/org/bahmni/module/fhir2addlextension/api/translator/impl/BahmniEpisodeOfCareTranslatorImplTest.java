@@ -4,6 +4,7 @@ import ca.uhn.fhir.context.FhirContext;
 import ca.uhn.fhir.parser.IParser;
 import org.bahmni.module.fhir2addlextension.api.BahmniFhirConstants;
 import org.bahmni.module.fhir2addlextension.api.translator.BahmniEpisodeOfCareTranslator;
+import org.bahmni.module.fhir2addlextension.api.translator.OrganizationReferenceTranslator;
 import org.hl7.fhir.instance.model.api.IBaseResource;
 import org.hl7.fhir.r4.model.CodeableConcept;
 import org.hl7.fhir.r4.model.Coding;
@@ -12,6 +13,7 @@ import org.hl7.fhir.r4.model.EpisodeOfCare;
 import org.hl7.fhir.r4.model.Extension;
 import org.hl7.fhir.r4.model.Period;
 import org.hl7.fhir.r4.model.Reference;
+import org.hl7.fhir.r4.model.StringType;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
@@ -20,7 +22,9 @@ import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
 import org.openmrs.Concept;
 import org.openmrs.ConceptName;
+import org.openmrs.Location;
 import org.openmrs.Patient;
+import org.openmrs.PatientProgram;
 import org.openmrs.Provider;
 import org.openmrs.User;
 import org.openmrs.api.context.Context;
@@ -36,6 +40,7 @@ import javax.validation.constraints.NotNull;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -61,6 +66,9 @@ public class BahmniEpisodeOfCareTranslatorImplTest {
 	private PatientReferenceTranslator patientReferenceTranslator;
 	
 	@Mock
+	private OrganizationReferenceTranslator organizationReferenceTranslator;
+	
+	@Mock
 	PractitionerReferenceTranslator<Provider> providerReferenceTranslator;
 	
 	@Mock
@@ -84,7 +92,7 @@ public class BahmniEpisodeOfCareTranslatorImplTest {
 		Context.openSession();
 		Context.setUserContext(userContext);
 		episodeOfCareTranslator = new BahmniEpisodeOfCareTranslatorImpl(patientReferenceTranslator, conceptTranslator,
-		        providerReferenceTranslator, statusTranslator);
+		        providerReferenceTranslator, statusTranslator, organizationReferenceTranslator);
 	}
 	
 	@Test
@@ -204,6 +212,87 @@ public class BahmniEpisodeOfCareTranslatorImplTest {
 				reasonValueConceptList.stream().anyMatch(codeableConcept -> reasonValue1.getUuid().equals(codeableConcept.getCoding().get(0).getCode())));
 		Assert.assertTrue("Didn't find episode reason: H1N1",
 				reasonValueConceptList.stream().anyMatch(codeableConcept -> reasonValue2.getUuid().equals(codeableConcept.getCoding().get(0).getCode())));
+	}
+	
+	@Test
+	public void toFhirResource_shouldAddOneProgramReferenceExtensionPerPatientProgram() {
+		Concept episodeType = exampleConcept("Home and Community Care");
+		Episode episode = prepareTestEpisode(UUID.randomUUID().toString(), episodeType, exampleEpisodePatient());
+		PatientProgram first = new PatientProgram();
+		first.setUuid("program-1");
+		PatientProgram second = new PatientProgram();
+		second.setUuid("program-2");
+		episode.addPatientProgram(first);
+		episode.addPatientProgram(second);
+		when(conceptTranslator.toFhirResource(episodeType)).thenReturn(getCodeableConceptForConcept(episodeType));
+		
+		EpisodeOfCare episodeOfCare = episodeOfCareTranslator.toFhirResource(episode);
+		
+		List<Extension> extensions = episodeOfCare
+		        .getExtensionsByUrl(BahmniFhirConstants.FHIR_EXT_EPISODE_OF_CARE_PROGRAM_REFERENCE);
+		assertThat(extensions.stream().map(ext -> ((StringType) ext.getValue()).getValue()).collect(Collectors.toSet()),
+		    equalTo(new HashSet<>(java.util.Arrays.asList("program-1", "program-2"))));
+	}
+	
+	@Test
+	public void toFhirResource_shouldNotAddProgramReferenceExtensionWhenEpisodeHasNoPatientPrograms() {
+		Concept episodeType = exampleConcept("Home and Community Care");
+		Episode episode = prepareTestEpisode(UUID.randomUUID().toString(), episodeType, exampleEpisodePatient());
+		when(conceptTranslator.toFhirResource(episodeType)).thenReturn(getCodeableConceptForConcept(episodeType));
+		
+		EpisodeOfCare episodeOfCare = episodeOfCareTranslator.toFhirResource(episode);
+		
+		assertThat(episodeOfCare.hasExtension(BahmniFhirConstants.FHIR_EXT_EPISODE_OF_CARE_PROGRAM_REFERENCE),
+		    equalTo(false));
+	}
+	
+	@Test
+	public void toFhirResource_shouldSetManagingOrganizationFromOrganizationReferenceTranslator() {
+		Concept episodeType = exampleConcept("Home and Community Care");
+		when(conceptTranslator.toFhirResource(episodeType)).thenReturn(getCodeableConceptForConcept(episodeType));
+		Episode episode = prepareTestEpisode(UUID.randomUUID().toString(), episodeType, exampleEpisodePatient());
+		Location clinic = new Location();
+		clinic.setUuid(UUID.randomUUID().toString());
+		episode.setOrganization(clinic);
+		Reference organizationReference = new Reference("Organization/" + clinic.getUuid()).setType("Organization")
+		        .setDisplay("Nairobi Clinic");
+		when(organizationReferenceTranslator.toFhirResource(clinic)).thenReturn(organizationReference);
+		
+		EpisodeOfCare episodeOfCare = episodeOfCareTranslator.toFhirResource(episode);
+		
+		assertThat(episodeOfCare.getManagingOrganization(), equalTo(organizationReference));
+		Assert.assertTrue(episodeOfCare.getContained().isEmpty());
+	}
+	
+	@Test
+	public void toOpenmrsType_shouldTranslateManagingOrganizationToLocation() {
+		Location clinic = new Location();
+		clinic.setUuid(UUID.randomUUID().toString());
+		Reference reference = new Reference("Organization/" + clinic.getUuid());
+		when(organizationReferenceTranslator.toOpenmrsType(reference)).thenReturn(clinic);
+		Concept episodeType = exampleConcept("Home and Community Care");
+		when(conceptTranslator.toOpenmrsType(org.mockito.ArgumentMatchers.any(CodeableConcept.class))).thenReturn(
+		    episodeType);
+		EpisodeOfCare episodeOfCare = new EpisodeOfCare();
+		episodeOfCare.setPatient(new Reference("Patient/p1"));
+		episodeOfCare.addType(getCodeableConceptForConcept(episodeType));
+		episodeOfCare.setManagingOrganization(reference);
+		
+		Episode episode = episodeOfCareTranslator.toOpenmrsType(new Episode(), episodeOfCare);
+		
+		Assert.assertSame(clinic, episode.getOrganization());
+	}
+	
+	@Test
+	public void toFhirResource_shouldNotSetManagingOrganizationWhenOrganizationIsNull() {
+		Concept episodeType = exampleConcept("Home and Community Care");
+		when(conceptTranslator.toFhirResource(episodeType)).thenReturn(getCodeableConceptForConcept(episodeType));
+		Episode episode = prepareTestEpisode(UUID.randomUUID().toString(), episodeType, exampleEpisodePatient());
+		
+		EpisodeOfCare episodeOfCare = episodeOfCareTranslator.toFhirResource(episode);
+		
+		Assert.assertFalse(episodeOfCare.hasManagingOrganization());
+		Assert.assertTrue(episodeOfCare.getContained().isEmpty());
 	}
 	
 	@Test
