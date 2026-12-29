@@ -1,8 +1,10 @@
 package org.bahmni.module.fhir2addlextension.api.validators.impl;
 
+import ca.uhn.fhir.rest.server.exceptions.ForbiddenOperationException;
 import ca.uhn.fhir.rest.server.exceptions.InvalidRequestException;
 import lombok.AccessLevel;
 import lombok.Setter;
+import org.bahmni.module.fhir2addlextension.api.context.AppContext;
 import org.bahmni.module.fhir2addlextension.api.model.DispositionInfo;
 import org.bahmni.module.fhir2addlextension.api.service.DispositionOrderLifecycleService;
 import org.bahmni.module.fhir2addlextension.api.service.DispositionOrderTypeResolver;
@@ -21,6 +23,8 @@ import org.springframework.stereotype.Component;
 @Setter(value = AccessLevel.PACKAGE)
 public class ServiceRequestValidatorImpl implements ServiceRequestValidator {
 	
+	private static final String ADD_ORDERS_PRIVILEGE = "Add Orders";
+	
 	@Autowired
 	private ConceptTranslator conceptTranslator;
 	
@@ -36,6 +40,9 @@ public class ServiceRequestValidatorImpl implements ServiceRequestValidator {
 	@Autowired
 	private EncounterReferenceTranslator<Encounter> encounterReferenceTranslator;
 	
+	@Autowired
+	private AppContext appContext;
+	
 	@Override
 	public void validate(ServiceRequest serviceRequest) {
 		Concept conceptBeingOrdered = conceptTranslator.toOpenmrsType(serviceRequest.getCode());
@@ -50,9 +57,15 @@ public class ServiceRequestValidatorImpl implements ServiceRequestValidator {
 			throw new InvalidRequestException("Unable to determine order type for ServiceRequest");
 		}
 		DispositionInfo disposition = dispositionOrderTypeResolver.getDisposition(conceptBeingOrdered);
-		if (disposition != null && disposition.getRule() != null && disposition.getRule().isDuplicateChecked()
-		        && dispositionOrderTypeResolver.getAdtOrderTypeName().equals(orderType.getName())) {
-			rejectIfActiveOrderExists(serviceRequest, disposition);
+		if (disposition != null) {
+			if (!appContext.hasPrivilege(ADD_ORDERS_PRIVILEGE)) {
+				throw new ForbiddenOperationException("Requires '" + ADD_ORDERS_PRIVILEGE
+				        + "' privilege to save a disposition order");
+			}
+			if (disposition.getRule() != null && disposition.getRule().isDuplicateChecked()
+			        && dispositionOrderTypeResolver.getAdtOrderTypeName().equals(orderType.getName())) {
+				rejectIfActiveOrderExists(serviceRequest, disposition);
+			}
 		}
 	}
 	

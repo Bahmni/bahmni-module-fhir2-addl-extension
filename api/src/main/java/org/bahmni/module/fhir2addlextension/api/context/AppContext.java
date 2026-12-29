@@ -13,6 +13,8 @@ public interface AppContext {
 	
 	User getCurrentUser();
 	
+	boolean hasPrivilege(String privilege);
+	
 	Map<String, String> getOrderTypeToLocationAttributeNameMap();
 	
 	Map<String, String> getOrderTypeToCategoryMap();

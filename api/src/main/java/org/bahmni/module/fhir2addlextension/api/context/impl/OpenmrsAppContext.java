@@ -61,6 +61,11 @@ public class OpenmrsAppContext implements AppContext {
 	}
 	
 	@Override
+	public boolean hasPrivilege(String privilege) {
+		return Context.getUserContext().hasPrivilege(privilege);
+	}
+	
+	@Override
 	@Cacheable(value = "fhir2addlextensionOrderTypeToLocationAttributeMap")
 	public Map<String, String> getOrderTypeToLocationAttributeNameMap() {
 		String propertyValue = administrationService.getGlobalProperty(PROP_ORDER_TYPE_TO_LOCATION_ATTR_NAME_MAP, "");

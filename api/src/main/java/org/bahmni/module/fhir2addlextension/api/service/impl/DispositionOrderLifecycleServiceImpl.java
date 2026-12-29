@@ -52,7 +52,8 @@ public class DispositionOrderLifecycleServiceImpl implements DispositionOrderLif
 
 		return adtOrders.stream()
 		        .filter(order -> emrapiCode.equals(codeOf(order)))
-		        .anyMatch(order -> !isSuperseded(adtOrders, order, disposition) && !isFulfilled(visitEncounters, order, disposition));
+		        .anyMatch(order -> order.getFulfillerStatus() != Order.FulfillerStatus.COMPLETED
+		                && !isSuperseded(adtOrders, order, disposition) && !isFulfilled(visitEncounters, order, disposition));
 	}
 	
 	private Visit resolveVisit(Encounter encounter) {

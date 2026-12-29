@@ -116,6 +116,14 @@ public class DispositionOrderLifecycleServiceImplTest {
 	}
 
 	@Test
+	public void shouldNotBlockWhenMatchingOrderIsAlreadyCompletedByFulfillerStatus() {
+		Order admit = addOrder("ADMIT", at(1));
+		admit.setFulfillerStatus(Order.FulfillerStatus.COMPLETED);
+
+		assertFalse(service.hasActiveOrder(requestEncounter, info("ADMIT")));
+	}
+
+	@Test
 	public void shouldNotBlockWhenNoOrderOfTheSameKindExists() {
 		addOrder("ADMIT", at(1));
 
