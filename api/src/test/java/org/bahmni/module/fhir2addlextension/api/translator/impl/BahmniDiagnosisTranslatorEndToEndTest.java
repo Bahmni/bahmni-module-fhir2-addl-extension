@@ -14,41 +14,38 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.fail;
 
 import org.bahmni.module.fhir2addlextension.api.BaseFhir2AddlContextSensitiveTest;
 import org.hl7.fhir.r4.model.CodeableConcept;
 import org.hl7.fhir.r4.model.Coding;
 import org.hl7.fhir.r4.model.Condition;
+import org.hl7.fhir.r4.model.Extension;
+import org.hl7.fhir.r4.model.IntegerType;
 import org.hl7.fhir.r4.model.Reference;
 import org.junit.Test;
 import org.openmrs.ConditionVerificationStatus;
 import org.openmrs.Diagnosis;
-import org.openmrs.Encounter;
-import org.openmrs.Patient;
 import org.openmrs.api.ValidationException;
 import org.openmrs.api.context.Context;
-import org.openmrs.module.fhir2.api.translators.DiagnosisTranslator;
+import org.openmrs.module.fhir2.FhirConstants;
+import org.openmrs.module.fhir2.api.FhirDiagnosisService;
 import org.openmrs.validator.ValidateUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * BAH-5322: genuine end-to-end verification that a diagnosis Condition with no rank extension can
- * be saved without hitting OpenMRS core's real {@code org.openmrs.validator.DiagnosisValidator}
- * (the thing that produced the original 400, "rank: Cannot be empty or null").
+ * BAH-5322: end-to-end verification at the FHIR2 service layer - the same code path a real
+ * {@code POST} to the Condition/EncounterBundle endpoint goes through - that an encounter-diagnosis
+ * Condition with no rank extension can be created without the original 400 ("rank: Cannot be empty
+ * or null").
  * <p>
- * Unlike {@link BahmniDiagnosisTranslatorImplTest} (collaborators mocked) and
- * {@link BahmniDiagnosisTranslatorWiringTest} (only checks which bean is injected), this test runs
- * against the real Spring/Hibernate context: the real {@code DiagnosisTranslator} bean resolves a
- * real {@link Patient}/{@link Encounter}/{@link org.openmrs.Concept} from the standard OpenMRS test
- * dataset, and the resulting {@link Diagnosis} is saved through the real
- * {@code Context.getDiagnosisService().save(...)}. That save path does NOT invoke core's
- * {@code DiagnosisValidator} - {@code RequiredDataAdvice} only validates {@code save*}/
- * {@code create*} methods whose name ends with the saved type's simple name, and plain {@code save}
- * does not qualify - so a null rank is instead rejected by Hibernate's NOT NULL column constraint.
- * The validator itself is only reached directly, via {@code ValidateUtil.validate(Object)}, which
- * is what {@link #coreDiagnosisValidator_rejectsNullRank()} below exercises. See that test's
- * javadoc for the full explanation.
+ * {@code BaseFhirService.create()} does {@code translator.toOpenmrsType(resource)}, then
+ * {@code validateObject(openmrsObj)} (which calls {@code ValidateUtil.validate(Object)} directly -
+ * NOT {@code DiagnosisService.save(...)}), then persists via the DAO. So
+ * {@link #diagnosisWithoutRankExtension_createsSuccessfully_rankPersisted()} below calls the real,
+ * Spring-autowired {@link FhirDiagnosisService#create(Condition)} to match that path exactly,
+ * instead of calling the translator and {@code DiagnosisService.save(...)} separately (an earlier
+ * version of this test did that, which a reviewer correctly flagged as not reproducing the original
+ * bug, since that save path never runs {@code validateObject}/{@code ValidateUtil}).
  */
 public class BahmniDiagnosisTranslatorEndToEndTest extends BaseFhir2AddlContextSensitiveTest {
 	
@@ -63,26 +60,12 @@ public class BahmniDiagnosisTranslatorEndToEndTest extends BaseFhir2AddlContextS
 	private static final String VERIFICATION_STATUS_SYSTEM = "http://terminology.hl7.org/CodeSystem/condition-ver-status";
 	
 	@Autowired
-	private DiagnosisTranslator diagnosisTranslator;
+	private FhirDiagnosisService diagnosisService;
 	
 	/**
-	 * Regression/documentation test: proves the root cause concretely by invoking core's real,
-	 * registered {@code org.openmrs.validator.DiagnosisValidator} (annotated
-	 * {@code @Handler(supports = Diagnosis.class, order = 50)}) the same way OpenMRS's own
-	 * save-path AOP advice ({@code RequiredDataAdvice}) does: via
-	 * {@code ValidateUtil.validate(Object)}. No mocks are involved here - this resolves the
-	 * validator through the real handler registry built from the real application context.
-	 * <p>
-	 * Reportable finding (not a bug in this module): calling
-	 * {@code Context.getDiagnosisService().save(...)} directly with a null rank does *not* surface
-	 * this validator's message in this environment, because {@code RequiredDataAdvice} only runs
-	 * validation for methods whose name ends with the saved type's simple name (e.g.
-	 * {@code savePatient}, {@code saveEncounter}); {@code DiagnosisService.save(Diagnosis)} is
-	 * named plainly {@code save}, so that advice skips it, and the null rank is instead caught
-	 * later by Hibernate's own NOT NULL column constraint ({@code PropertyValueException}, not a
-	 * {@code ValidationException}). That is pre-existing OpenMRS core/platform AOP behaviour,
-	 * unrelated to this module's fix; both real rejection paths are asserted below so this is
-	 * documented rather than hidden.
+	 * Documents the root cause: core's real, registered {@code DiagnosisValidator} (reached via
+	 * {@code ValidateUtil.validate}, exactly as {@code BaseFhirService.validateObject} calls it)
+	 * rejects a null rank with the exact ticket message.
 	 */
 	@Test
 	public void coreDiagnosisValidator_rejectsNullRank() {
@@ -97,56 +80,35 @@ public class BahmniDiagnosisTranslatorEndToEndTest extends BaseFhir2AddlContextS
 		ValidationException validatorException = assertThrows(ValidationException.class,
 		    () -> ValidateUtil.validate(diagnosis));
 		assertThat(validatorException.getMessage(), containsString("rank"));
-
-		// Supplementary: the real DiagnosisService.save(...) call path still rejects a null rank,
-		// just via a different exception (see javadoc above).
-		assertThrows(org.hibernate.PropertyValueException.class, () -> Context.getDiagnosisService().save(diagnosis));
 	}
 	
 	/**
-	 * The real fix verification (primary goal). Builds a FHIR {@code Condition} the way the
-	 * bahmni-apps-frontend actually sends one for an encounter diagnosis: real patient/encounter
-	 * references, a real coded concept, confirmed verification status, and - critically - NO
-	 * diagnosis-rank extension. Translates it with the real, Spring-autowired
-	 * {@code DiagnosisTranslator} bean (verified elsewhere to be
-	 * {@link BahmniDiagnosisTranslatorImpl}) and saves the result through the real
-	 * {@code DiagnosisService.save(...)}. Before the fix this save would have thrown Hibernate's
-	 * {@code PropertyValueException} for the same null-rank reason documented in
-	 * {@link #coreDiagnosisValidator_rejectsNullRank()} (that test exercises core's
-	 * {@code DiagnosisValidator} directly via {@code ValidateUtil}, since the plain
-	 * {@code DiagnosisService.save} path never reaches it); after the fix this save must succeed,
-	 * and the persisted diagnosis must have rank 1.
+	 * The real fix verification. Calls the real, Spring-autowired
+	 * {@link FhirDiagnosisService#create} - the same {@code translate -> validateObject -> persist}
+	 * path a real {@code POST .../fhir2/R4/EncounterBundle} goes through - with a Condition that
+	 * has no diagnosis-rank extension. Before the fix, {@code validateObject} would reject the null
+	 * rank exactly as in {@link #coreDiagnosisValidator_rejectsNullRank()}; after the fix the
+	 * create must succeed and the persisted diagnosis must have rank 1.
 	 */
 	@Test
-	public void diagnosisWithoutRankExtension_translatesAndSavesSuccessfully_rankPersisted() {
-		Condition condition = buildDiagnosisCondition();
+	public void diagnosisWithoutRankExtension_createsSuccessfully_rankPersisted() {
+		Condition created = diagnosisService.create(buildDiagnosisCondition());
 		
-		Diagnosis translated = diagnosisTranslator.toOpenmrsType(new Diagnosis(), condition);
-		assertThat("translator must default the missing rank before the save that follows", translated.getRank(), equalTo(1));
+		assertThat(created, notNullValue());
+		assertThat(rankExtensionValue(created), equalTo(1));
 		
-		Diagnosis saved;
-		try {
-			saved = Context.getDiagnosisService().save(translated);
-		}
-		catch (RuntimeException e) {
-			fail("Saving a diagnosis translated with the rank already defaulted to 1 must not be rejected "
-			        + "(this is the exact 400 reported in BAH-5322, which happened because rank was still null "
-			        + "at this point without the fix): " + e.getMessage());
-			return;
-		}
-		
-		assertThat(saved, notNullValue());
-		assertThat(saved.getRank(), equalTo(1));
-		
-		Context.flushSession();
-		Context.clearSession();
-		
-		Diagnosis persisted = Context.getDiagnosisService().getDiagnosis(saved.getDiagnosisId());
-		assertThat("rank must actually be persisted as 1, not just set on the in-memory object", persisted.getRank(),
+		Condition persisted = diagnosisService.get(created.getIdElement().getIdPart());
+		assertThat("rank must actually be persisted, not just set on the in-memory response", rankExtensionValue(persisted),
 		    equalTo(1));
-		assertThat(persisted.getPatient().getUuid(), equalTo(PATIENT_UUID));
-		assertThat(persisted.getEncounter().getUuid(), equalTo(ENCOUNTER_UUID));
-		assertThat(persisted.getCertainty(), equalTo(ConditionVerificationStatus.CONFIRMED));
+		assertThat(persisted.getSubject().getReference(), containsString(PATIENT_UUID));
+		assertThat(persisted.getEncounter().getReference(), containsString(ENCOUNTER_UUID));
+		assertThat(persisted.getVerificationStatus().getCodingFirstRep().getCode(), equalTo("confirmed"));
+	}
+	
+	private Integer rankExtensionValue(Condition condition) {
+		Extension rankExtension = condition.getExtensionByUrl(FhirConstants.DIAGNOSIS_RANK_EXTENSION_URI);
+		assertThat("expected a diagnosis-rank extension on the Condition", rankExtension, notNullValue());
+		return ((IntegerType) rankExtension.getValue()).getValue();
 	}
 	
 	private Condition buildDiagnosisCondition() {

@@ -31,20 +31,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import java.util.Date;
 
 /**
- * BAH-5322: the genuine, full end-to-end reproduction of the original 400. This goes through
- * exactly what the bug report hit - saving a consultation via the encounterBundle - by calling the
- * real, Spring-wired {@link EncounterBundleServiceImpl#create(Bundle)}, which dispatches to the
- * real FHIR2 {@code EncounterFhirResourceProvider}/{@code ConditionFhirResourceProvider} beans
- * through {@code FhirResourceHandlerImpl}'s reflection-based HAPI resource-provider invocation (no
- * mocks anywhere in this path).
- * <p>
- * The bundle contains exactly one {@code Encounter} entry (required by
- * {@code EncounterBundleValidatorImpl.validateBundleEntries}, which rejects a bundle without
- * exactly one Encounter entry) and one {@code Condition} entry (category
- * {@code encounter-diagnosis}, confirmed, no diagnosis-rank extension) that references the
- * Encounter entry via its {@code urn:uuid} fullUrl - exactly the placeholder-reference pattern
- * {@code EncounterBundleEntriesHelper.resolveReferences} rewrites once the Encounter entry has been
- * processed.
+ * BAH-5322: full reproduction of the original 400 via the real encounterBundle path -
+ * {@link EncounterBundleServiceImpl#create(Bundle)} dispatching through the real FHIR2 resource
+ * providers, no mocks. The bundle has one {@code Encounter} entry (required by
+ * {@code EncounterBundleValidatorImpl}) and one {@code Condition} entry (category
+ * {@code encounter-diagnosis}, confirmed, no rank extension) referencing it by {@code urn:uuid}.
  */
 public class BahmniEncounterBundleDiagnosisRankIntegrationTest extends BaseFhir2AddlContextSensitiveTest {
 	
