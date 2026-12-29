@@ -51,7 +51,7 @@ public class BahmniFhirMedicationRequestDaoImpl extends FhirMedicationRequestDao
 	
 	@Override
 	protected <U> void setupSearchParams(OpenmrsFhirCriteriaContext<DrugOrder, U> ctx, SearchParameterMap theParams) {
-		MedicationRequestSearchGuard.requireFilter(theParams);
+		MedicationRequestSearchGuard.requireScope(theParams);
 		super.setupSearchParams(ctx, theParams);
 		theParams.getParameters().forEach(entry -> {
 			if (BahmniFhirConstants.ORDER_LOCATION_SEARCH_HANDLER.equals(entry.getKey())) {

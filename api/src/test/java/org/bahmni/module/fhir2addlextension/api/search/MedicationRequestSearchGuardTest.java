@@ -48,77 +48,91 @@ public class MedicationRequestSearchGuardTest {
 	}
 	
 	@Test
-	public void requireFilter_shouldRejectTheMapOfARequestWithoutQueryParameters() {
+	public void requireScope_shouldRejectTheMapOfARequestWithoutQueryParameters() {
 		SearchParameterMap noParams = mapOf(null, null, null, null, null, null, null, null, null, null, null);
 
 		InvalidRequestException e = assertThrows(InvalidRequestException.class,
-		    () -> MedicationRequestSearchGuard.requireFilter(noParams));
+		    () -> MedicationRequestSearchGuard.requireScope(noParams));
 
-		assertThat(e.getMessage(), equalTo(MedicationRequestSearchGuard.MISSING_FILTER_MESSAGE));
+		assertThat(e.getMessage(), equalTo(MedicationRequestSearchGuard.MISSING_SCOPE_MESSAGE));
 	}
 	
 	@Test
-	public void requireFilter_shouldRejectAMapWithOnlyIncludesAndSort() {
+	public void requireScope_shouldRejectAMapWithOnlyIncludesAndSort() {
 		Set<Include> includes = new HashSet<>(Collections.singleton(new Include("MedicationRequest:medication")));
 		Set<Include> revIncludes = new HashSet<>(Collections.singleton(new Include("MedicationDispense:prescription", true)));
 		SearchParameterMap map = mapOf(null, null, null, null, null, null, null, null, includes, revIncludes,
 		    new SortSpec("status"));
 
-		assertThrows(InvalidRequestException.class, () -> MedicationRequestSearchGuard.requireFilter(map));
+		assertThrows(InvalidRequestException.class, () -> MedicationRequestSearchGuard.requireScope(map));
 	}
 	
 	@Test
-	public void requireFilter_shouldRejectAMapWhoseParametersHaveNoValue() {
+	public void requireScope_shouldRejectAMapWhoseParametersHaveNoValue() {
 		SearchParameterMap map = mapOf(new ReferenceAndListParam(), new ReferenceAndListParam(), new TokenAndListParam(),
 		    new TokenAndListParam(), new TokenAndListParam(), new ReferenceAndListParam(), new ReferenceAndListParam(),
 		    new DateRangeParam(), null, null, null);
 
-		assertThrows(InvalidRequestException.class, () -> MedicationRequestSearchGuard.requireFilter(map));
+		assertThrows(InvalidRequestException.class, () -> MedicationRequestSearchGuard.requireScope(map));
 	}
 	
 	@Test
-	public void requireFilter_shouldRejectAMapWhoseOnlyEntriesAreNotSearchParameters() {
+	public void requireScope_shouldRejectAMapWhoseOnlyEntriesAreNotSearchParameters() {
 		SearchParameterMap map = new SearchParameterMap().addParameter(FhirConstants.EXACT_TOTAL_SEARCH_PARAMETER, true);
 
-		assertThrows(InvalidRequestException.class, () -> MedicationRequestSearchGuard.requireFilter(map));
+		assertThrows(InvalidRequestException.class, () -> MedicationRequestSearchGuard.requireScope(map));
 	}
 	
 	@Test
-	public void requireFilter_shouldAcceptEachKindOfFilterParameter() {
-		MedicationRequestSearchGuard.requireFilter(mapOf(ref("Patient", "p"), null, null, null, null, null, null, null,
+	public void requireScope_shouldAcceptEachScopingParameter() {
+		MedicationRequestSearchGuard.requireScope(mapOf(ref("Patient", "p"), null, null, null, null, null, null, null, null,
+		    null, null));
+		MedicationRequestSearchGuard.requireScope(mapOf(null, ref("Encounter", "e"), null, null, null, null, null, null,
 		    null, null, null));
-		MedicationRequestSearchGuard.requireFilter(mapOf(null, ref("Encounter", "e"), null, null, null, null, null, null,
-		    null, null, null));
-		MedicationRequestSearchGuard.requireFilter(mapOf(null, null, token("c"), null, null, null, null, null, null, null,
+		MedicationRequestSearchGuard.requireScope(mapOf(null, null, null, token("uuid"), null, null, null, null, null, null,
 		    null));
-		MedicationRequestSearchGuard.requireFilter(mapOf(null, null, null, token("uuid"), null, null, null, null, null,
+		MedicationRequestSearchGuard.requireScope(mapOf(null, null, null, null, null, null, ref("Visit", "v"), null, null,
 		    null, null));
-		MedicationRequestSearchGuard.requireFilter(mapOf(null, null, null, null, token("active"), null, null, null, null,
-		    null, null));
-		MedicationRequestSearchGuard.requireFilter(mapOf(null, null, null, null, null, ref("Location", "l"), null, null,
-		    null, null, null));
-		MedicationRequestSearchGuard.requireFilter(mapOf(null, null, null, null, null, null, ref("Visit", "v"), null, null,
-		    null, null));
-		MedicationRequestSearchGuard.requireFilter(mapOf(null, null, null, null, null, null, null, new DateRangeParam(
-		        new Date(0), new Date()), null, null, null));
 	}
 	
 	@Test
-	public void requireFilter_shouldAcceptAFilterTogetherWithIncludesAndSort() {
+	public void requireScope_shouldRejectAFilterThatIsNotScopedToAPatientEncounterVisitOrId() {
+		SearchParameterMap code = mapOf(null, null, token("c"), null, null, null, null, null, null, null, null);
+		SearchParameterMap status = mapOf(null, null, null, null, token("active"), null, null, null, null, null, null);
+		SearchParameterMap location = mapOf(null, null, null, null, null, ref("Location", "l"), null, null, null, null,
+		    null);
+		SearchParameterMap lastUpdated = mapOf(null, null, null, null, null, null, null, new DateRangeParam(new Date(0),
+		        new Date()), null, null, null);
+
+		for (SearchParameterMap map : new SearchParameterMap[] { code, status, location, lastUpdated }) {
+			InvalidRequestException e = assertThrows(InvalidRequestException.class,
+			    () -> MedicationRequestSearchGuard.requireScope(map));
+			assertThat(e.getMessage(), equalTo(MedicationRequestSearchGuard.MISSING_SCOPE_MESSAGE));
+		}
+	}
+	
+	@Test
+	public void requireScope_shouldAcceptAFilterTogetherWithAScopingParameter() {
+		MedicationRequestSearchGuard.requireScope(mapOf(ref("Patient", "p"), null, token("c"), null, token("active"),
+		    ref("Location", "l"), null, new DateRangeParam(new Date(0), new Date()), null, null, null));
+	}
+	
+	@Test
+	public void requireScope_shouldAcceptAFilterTogetherWithIncludesAndSort() {
 		Set<Include> includes = new HashSet<>(Collections.singleton(new Include("MedicationRequest:medication")));
 
-		MedicationRequestSearchGuard.requireFilter(mapOf(ref("Patient", "p"), null, null, null, null, null, null, null,
+		MedicationRequestSearchGuard.requireScope(mapOf(ref("Patient", "p"), null, null, null, null, null, null, null,
 		    includes, null, new SortSpec("status")));
 	}
 	
 	@Test
-	public void requireFilter_withIndividualParameters_shouldRejectWhenNoneHasAValue() {
-		assertThrows(InvalidRequestException.class, () -> MedicationRequestSearchGuard.requireFilter((Object) null, null,
+	public void requireScope_withIndividualParameters_shouldRejectWhenNoneHasAValue() {
+		assertThrows(InvalidRequestException.class, () -> MedicationRequestSearchGuard.requireScope((Object) null, null,
 		    new ReferenceAndListParam(), new DateRangeParam()));
 	}
 	
 	@Test
-	public void requireFilter_withIndividualParameters_shouldAcceptWhenOneHasAValue() {
-		MedicationRequestSearchGuard.requireFilter(null, new ReferenceAndListParam(), token("active"));
+	public void requireScope_withIndividualParameters_shouldAcceptWhenOneHasAValue() {
+		MedicationRequestSearchGuard.requireScope(null, new ReferenceAndListParam(), ref("Patient", "p"));
 	}
 }

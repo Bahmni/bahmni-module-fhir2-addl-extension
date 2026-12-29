@@ -146,13 +146,13 @@ public class BahmniFhirMedicationRequestDaoImplTest extends BaseFhir2AddlContext
 	
 	@Test
 	public void search_bySystemOnlyToken_matchesEveryOrderWhoseConceptHasAMappingInThatSystem() {
-		assertThat(uuids(codeSearch(code(SSTRM, ""))), containsInAnyOrder(ORD_1, ORD_111, ORD_4, ORD_444));
-		assertThat(uuids(codeSearch(code(SNOMED, ""))), containsInAnyOrder(ORD_2, ORD_222, ORD_3));
+		assertThat(uuids(allPatientsSearch(codeSearch(code(SSTRM, "")))), containsInAnyOrder(ORD_1, ORD_111, ORD_4, ORD_444));
+		assertThat(uuids(allPatientsSearch(codeSearch(code(SNOMED, "")))), containsInAnyOrder(ORD_2, ORD_222, ORD_3));
 	}
 	
 	@Test
 	public void search_bySystemOnlyTokenForUnmappedSystem_returnsNothing() {
-		assertThat(uuids(codeSearch(code("urn:unknown:system", ""))), empty());
+		assertThat(uuids(allPatientsSearch(codeSearch(code("urn:unknown:system", "")))), empty());
 	}
 	
 	@Test
@@ -168,7 +168,7 @@ public class BahmniFhirMedicationRequestDaoImplTest extends BaseFhir2AddlContext
 		TokenAndListParam or = new TokenAndListParam().addAnd(new TokenOrListParam().add(new TokenParam(SSTRM, "")).add(
 		    new TokenParam(SNOMED, "7345693")));
 		
-		List<String> result = uuids(codeSearch(or));
+		List<String> result = uuids(allPatientsSearch(codeSearch(or)));
 		
 		assertThat(result, hasItem(ORD_2));
 		assertThat(result, hasItem(ORD_3));
@@ -181,25 +181,27 @@ public class BahmniFhirMedicationRequestDaoImplTest extends BaseFhir2AddlContext
 		    new TokenParam(null, CONCEPT_792_UUID)));
 		
 		// current behaviour: once a system-only token is present, alternatives lacking a system are ignored
-		assertThat(uuids(codeSearch(or)), not(hasItem(ORD_2)));
+		assertThat(uuids(allPatientsSearch(codeSearch(or))), not(hasItem(ORD_2)));
 	}
 	
 	// ---- coded search: delegated to the fhir2 implementation ----
 	
 	@Test
 	public void search_bySystemAndCode_matchesOnlyOrdersWithThatMapping() {
-		assertThat(uuids(codeSearch(code(SSTRM, "WGT234"))), containsInAnyOrder(ORD_1, ORD_111, ORD_4, ORD_444));
-		assertThat(uuids(codeSearch(code(SNOMED, "7345693"))), containsInAnyOrder(ORD_2, ORD_222, ORD_3));
+		assertThat(uuids(allPatientsSearch(codeSearch(code(SSTRM, "WGT234")))),
+		    containsInAnyOrder(ORD_1, ORD_111, ORD_4, ORD_444));
+		assertThat(uuids(allPatientsSearch(codeSearch(code(SNOMED, "7345693")))), containsInAnyOrder(ORD_2, ORD_222, ORD_3));
 	}
 	
 	@Test
 	public void search_bySystemAndCodeNotInThatSystem_returnsNothing() {
-		assertThat(uuids(codeSearch(code(SNOMED, "WGT234"))), empty());
+		assertThat(uuids(allPatientsSearch(codeSearch(code(SNOMED, "WGT234")))), empty());
 	}
 	
 	@Test
 	public void search_byConceptUuidWithoutSystem_matchesOrdersOfThatConcept() {
-		assertThat(uuids(codeSearch(code(null, CONCEPT_792_UUID))), containsInAnyOrder(ORD_2, ORD_222, ORD_3));
+		assertThat(uuids(allPatientsSearch(codeSearch(code(null, CONCEPT_792_UUID)))),
+		    containsInAnyOrder(ORD_2, ORD_222, ORD_3));
 	}
 	
 	// ---- location (Bahmni extension) ----
@@ -210,13 +212,14 @@ public class BahmniFhirMedicationRequestDaoImplTest extends BaseFhir2AddlContext
 	
 	@Test
 	public void search_byLocation_returnsOrdersWhoseEncounterIsAtThatLocation() {
-		assertThat(uuids(locationSearch(LOCATION_1)), containsInAnyOrder(ORD_1, ORD_111));
-		assertThat(uuids(locationSearch(LOCATION_2)), containsInAnyOrder(ORD_2, ORD_222, ORD_3, ORD_4, ORD_444, ORD_5));
+		assertThat(uuids(allPatientsSearch(locationSearch(LOCATION_1))), containsInAnyOrder(ORD_1, ORD_111));
+		assertThat(uuids(allPatientsSearch(locationSearch(LOCATION_2))),
+		    containsInAnyOrder(ORD_2, ORD_222, ORD_3, ORD_4, ORD_444, ORD_5));
 	}
 	
 	@Test
 	public void search_byUnknownLocation_returnsNothing() {
-		assertThat(uuids(locationSearch("no-such-location")), empty());
+		assertThat(uuids(allPatientsSearch(locationSearch("no-such-location"))), empty());
 	}
 	
 	@Test
@@ -224,10 +227,10 @@ public class BahmniFhirMedicationRequestDaoImplTest extends BaseFhir2AddlContext
 		SearchParameterMap params = locationSearch(LOCATION_2).addParameter(FhirConstants.CODED_SEARCH_HANDLER,
 		    code(SSTRM, "WGT234"));
 		
-		assertThat(uuids(params), containsInAnyOrder(ORD_4, ORD_444));
+		assertThat(uuids(allPatientsSearch(params)), containsInAnyOrder(ORD_4, ORD_444));
 	}
 	
-	// ---- searches need at least one query parameter (BAH-5406) ----
+	// ---- searches need at least one scoping parameter: patient, encounter, visit or _id (BAH-5406) ----
 	
 	@Test
 	public void search_withoutParameters_throwsInsteadOfReturningDrugOrdersAndNoServiceRequests() {
@@ -257,13 +260,19 @@ public class BahmniFhirMedicationRequestDaoImplTest extends BaseFhir2AddlContext
 	}
 	
 	@Test
-	public void search_withAnyFilterParameter_isAccepted() {
-		// code and location do not narrow to a patient, but they are query parameters
-		assertThat(uuids(codeSearch(code(SSTRM, ""))), containsInAnyOrder(ORD_1, ORD_111, ORD_4, ORD_444));
-		assertThat(uuids(locationSearch(LOCATION_1)), containsInAnyOrder(ORD_1, ORD_111));
+	public void search_withOnlyFilterParameters_isRejected() {
+		// code and location refine a search, but they do not scope it to a patient, encounter, visit or _id
+		assertThrows(InvalidRequestException.class, () -> uuids(codeSearch(code(SSTRM, ""))));
+		assertThrows(InvalidRequestException.class, () -> uuids(locationSearch(LOCATION_1)));
 	}
 	
-	// ---- searches with at least one query parameter (BAH-5406) ----
+	@Test
+	public void search_withFilterParametersAndAScopingParameter_isAccepted() {
+		assertThat(uuids(allPatientsSearch(codeSearch(code(SSTRM, "")))), containsInAnyOrder(ORD_1, ORD_111, ORD_4, ORD_444));
+		assertThat(uuids(allPatientsSearch(locationSearch(LOCATION_1))), containsInAnyOrder(ORD_1, ORD_111));
+	}
+	
+	// ---- searches with a scoping parameter (BAH-5406) ----
 	
 	@Test
 	public void search_byPatient_returnsOnlyThatPatientsDrugOrdersAndNoServiceRequests() {
@@ -342,7 +351,7 @@ public class BahmniFhirMedicationRequestDaoImplTest extends BaseFhir2AddlContext
 
 		assertThat(saved.getOrderId(), notNullValue());
 		assertThat(dao.get(saved.getUuid()).getDrug().getDrugId(), equalTo(2));
-		assertThat(uuids(locationSearch(LOCATION_1)), hasItem(saved.getUuid()));
+		assertThat(uuids(allPatientsSearch(locationSearch(LOCATION_1))), hasItem(saved.getUuid()));
 	}
 	
 	@Test

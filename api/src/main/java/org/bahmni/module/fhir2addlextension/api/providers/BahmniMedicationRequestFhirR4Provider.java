@@ -74,8 +74,8 @@ public class BahmniMedicationRequestFhirR4Provider extends MedicationRequestFhir
 			patientReference = subjectReference;
 		}
 		
-		MedicationRequestSearchGuard.requireFilter(patientReference, encounterReference, code, participantReference,
-		    medicationReference, id, status, fulfillerStatus, locationReference, visitReference, lastUpdated);
+		// only scoping parameters count; filters such as status, code or location do not (BAH-5406)
+		MedicationRequestSearchGuard.requireScope(patientReference, encounterReference, id, visitReference);
 		
 		if (CollectionUtils.isEmpty(includes)) {
 			includes = null;
