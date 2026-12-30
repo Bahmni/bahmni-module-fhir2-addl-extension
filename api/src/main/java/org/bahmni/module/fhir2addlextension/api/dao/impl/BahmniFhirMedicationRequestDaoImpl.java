@@ -4,6 +4,7 @@ import ca.uhn.fhir.rest.param.ReferenceAndListParam;
 import ca.uhn.fhir.rest.param.TokenAndListParam;
 import org.bahmni.module.fhir2addlextension.api.BahmniFhirConstants;
 import org.bahmni.module.fhir2addlextension.api.dao.SystemOnlyCodeQuery;
+import org.bahmni.module.fhir2addlextension.api.search.MedicationRequestSearchGuard;
 import org.openmrs.DrugOrder;
 import org.openmrs.api.OrderService;
 import org.openmrs.module.fhir2.api.dao.impl.FhirMedicationRequestDaoImpl;
@@ -50,6 +51,9 @@ public class BahmniFhirMedicationRequestDaoImpl extends FhirMedicationRequestDao
 	
 	@Override
 	protected <U> void setupSearchParams(OpenmrsFhirCriteriaContext<DrugOrder, U> ctx, SearchParameterMap theParams) {
+		if (!MedicationRequestSearchGuard.isRunByFhir2IncludeSearch()) {
+			MedicationRequestSearchGuard.requireScope(theParams);
+		}
 		super.setupSearchParams(ctx, theParams);
 		theParams.getParameters().forEach(entry -> {
 			if (BahmniFhirConstants.ORDER_LOCATION_SEARCH_HANDLER.equals(entry.getKey())) {
