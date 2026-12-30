@@ -14,11 +14,8 @@ import java.util.Map;
  * Rejects MedicationRequest searches that have no scoping parameter (patient/subject, encounter,
  * visit or _id), because without one the search returns the medication requests of every patient
  * and visit (BAH-5406). Filters such as status or code only refine a scoped search, so they do not
- * count.
- * <p>
- * TODO: decide whether location (Bahmni extension) is a scoping parameter. For now it is not,
- * because the specification does not list it. If it is accepted, add it to {@code isScope} and to
- * the provider's call to {@code requireScope}.
+ * count. This includes location (Bahmni extension): it still spans every patient in the ward and
+ * privileges are not location-scoped.
  */
 public final class MedicationRequestSearchGuard {
 	
