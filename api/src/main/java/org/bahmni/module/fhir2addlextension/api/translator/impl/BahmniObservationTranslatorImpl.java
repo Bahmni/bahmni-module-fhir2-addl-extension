@@ -119,6 +119,9 @@ public class BahmniObservationTranslatorImpl implements ObservationTranslator {
 		observationStatusTranslator.toOpenmrsType(obs, resource.getStatus());
 
 		obs.setEncounter(encounterReferenceTranslator.toOpenmrsType(resource.getEncounter()));
+		if (obs.getLocation() == null && obs.getEncounter() != null) {
+			obs.setLocation(obs.getEncounter().getLocation());
+		}
 		obs.setPerson(patientReferenceTranslator.toOpenmrsType(resource.getSubject()));
 
 		Concept concept = conceptTranslator.toOpenmrsType(resource.getCode());

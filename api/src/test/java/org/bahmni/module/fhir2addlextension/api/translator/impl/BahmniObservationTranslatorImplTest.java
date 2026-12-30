@@ -16,6 +16,7 @@ import org.junit.runner.RunWith;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
 import org.openmrs.Concept;
+import org.openmrs.Location;
 import org.openmrs.ConceptClass;
 import org.openmrs.ConceptComplex;
 import org.openmrs.ConceptDatatype;
@@ -119,6 +120,70 @@ public class BahmniObservationTranslatorImplTest {
 		Obs result = observationTranslator.toOpenmrsType(new Obs(), resource);
 		Assert.assertNotNull(result);
 		Assert.assertEquals(EXAMPLE_OBS_FORM_NAMESPACE_PATH, result.getFormNamespaceAndPath());
+	}
+	
+	@Test
+	public void shouldInheritTheLocationFromTheEncounterWhenMappingToOpenmrsObs() {
+		Concept concept = new Concept();
+		concept.setUuid("obs_concept_uuid");
+		concept.setDatatype(new ConceptDatatype());
+		Location location = new Location();
+		location.setUuid("location-uuid");
+		Encounter encounter = new Encounter();
+		encounter.setLocation(location);
+		
+		Observation resource = new Observation();
+		CodeableConcept codeableConcept = new CodeableConcept();
+		codeableConcept.setId("obs_concept_uuid");
+		resource.setCode(codeableConcept);
+		
+		when(conceptTranslator.toOpenmrsType(codeableConcept)).thenReturn(concept);
+		when(encounterReferenceTranslator.toOpenmrsType(resource.getEncounter())).thenReturn(encounter);
+		Obs result = observationTranslator.toOpenmrsType(new Obs(), resource);
+		
+		Assert.assertEquals(location, result.getLocation());
+	}
+	
+	@Test
+	public void shouldKeepTheLocationOfAnObsThatAlreadyHasOne() {
+		Concept concept = new Concept();
+		concept.setUuid("obs_concept_uuid");
+		concept.setDatatype(new ConceptDatatype());
+		Location own = new Location();
+		own.setUuid("own-location");
+		Location encounterLocation = new Location();
+		encounterLocation.setUuid("encounter-location");
+		Encounter encounter = new Encounter();
+		encounter.setLocation(encounterLocation);
+		
+		Observation resource = new Observation();
+		CodeableConcept codeableConcept = new CodeableConcept();
+		codeableConcept.setId("obs_concept_uuid");
+		resource.setCode(codeableConcept);
+		Obs existing = new Obs();
+		existing.setLocation(own);
+		
+		when(conceptTranslator.toOpenmrsType(codeableConcept)).thenReturn(concept);
+		when(encounterReferenceTranslator.toOpenmrsType(resource.getEncounter())).thenReturn(encounter);
+		Obs result = observationTranslator.toOpenmrsType(existing, resource);
+		
+		Assert.assertEquals(own, result.getLocation());
+	}
+	
+	@Test
+	public void shouldLeaveTheLocationEmptyWhenThereIsNoEncounter() {
+		Concept concept = new Concept();
+		concept.setUuid("obs_concept_uuid");
+		concept.setDatatype(new ConceptDatatype());
+		Observation resource = new Observation();
+		CodeableConcept codeableConcept = new CodeableConcept();
+		codeableConcept.setId("obs_concept_uuid");
+		resource.setCode(codeableConcept);
+		
+		when(conceptTranslator.toOpenmrsType(codeableConcept)).thenReturn(concept);
+		Obs result = observationTranslator.toOpenmrsType(new Obs(), resource);
+		
+		Assert.assertNull(result.getLocation());
 	}
 	
 	@Test
