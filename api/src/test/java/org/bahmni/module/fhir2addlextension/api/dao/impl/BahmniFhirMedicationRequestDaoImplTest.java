@@ -256,7 +256,7 @@ public class BahmniFhirMedicationRequestDaoImplTest extends BaseFhir2AddlContext
 		assertThrows(InvalidRequestException.class, () -> uuids(new SearchParameterMap().addParameter(
 		    FhirConstants.PATIENT_REFERENCE_SEARCH_HANDLER, new ReferenceAndListParam())));
 		assertThrows(InvalidRequestException.class, () -> uuids(new SearchParameterMap().addParameter(
-		    FhirConstants.PATIENT_REFERENCE_SEARCH_HANDLER, null)));
+		    BahmniFhirConstants.VISIT_REFERENCE_SEARCH_HANDLER, new ReferenceAndListParam())));
 	}
 	
 	@Test
@@ -366,9 +366,9 @@ public class BahmniFhirMedicationRequestDaoImplTest extends BaseFhir2AddlContext
 	}
 	
 	@Test
-	public void setupSearchParams_shouldRejectNullVisitReferenceWhenNothingElseScopesTheSearch() {
+	public void setupSearchParams_shouldRejectEmptyVisitReferenceWhenNothingElseScopesTheSearch() {
 		SearchParameterMap params = new SearchParameterMap();
-		params.addParameter(BahmniFhirConstants.VISIT_REFERENCE_SEARCH_HANDLER, null);
+		params.addParameter(BahmniFhirConstants.VISIT_REFERENCE_SEARCH_HANDLER, new ReferenceAndListParam());
 
 		assertThrows(InvalidRequestException.class, () -> bahmniFhirMedicationRequestDao.setupSearchParams(ctx, params));
 

@@ -3,8 +3,13 @@ package org.bahmni.module.fhir2addlextension.api.search;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.junit.Assert.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import ca.uhn.fhir.context.FhirContext;
 import ca.uhn.fhir.model.api.Include;
+import ca.uhn.fhir.rest.api.QualifiedParamList;
 import ca.uhn.fhir.rest.api.SortSpec;
 import ca.uhn.fhir.rest.param.DateRangeParam;
 import ca.uhn.fhir.rest.param.ReferenceAndListParam;
@@ -16,11 +21,17 @@ import ca.uhn.fhir.rest.server.exceptions.InvalidRequestException;
 import org.bahmni.module.fhir2addlextension.api.search.param.BahmniMedicationRequestSearchParams;
 import org.junit.Test;
 import org.openmrs.module.fhir2.FhirConstants;
+import org.openmrs.module.fhir2.api.FhirMedicationRequestService;
+import org.openmrs.module.fhir2.api.search.SearchQueryIncludeImpl;
 import org.openmrs.module.fhir2.api.search.param.SearchParameterMap;
 
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -39,6 +50,22 @@ public class MedicationRequestSearchGuardTest {
 		return new TokenAndListParam().addAnd(new TokenOrListParam().add(value));
 	}
 	
+	private static ReferenceAndListParam parsedReference(String name, String qualifier, String value) {
+		ReferenceAndListParam param = new ReferenceAndListParam();
+		param.setValuesAsQueryTokens(FhirContext.forR4Cached(), name, Collections
+		        .singletonList(qualifier == null ? QualifiedParamList.singleton(value) : QualifiedParamList.singleton(
+		            qualifier, value)));
+		return param;
+	}
+	
+	private static TokenAndListParam parsedToken(String name, String qualifier, String value) {
+		TokenAndListParam param = new TokenAndListParam();
+		param.setValuesAsQueryTokens(FhirContext.forR4Cached(), name, Collections
+		        .singletonList(qualifier == null ? QualifiedParamList.singleton(value) : QualifiedParamList.singleton(
+		            qualifier, value)));
+		return param;
+	}
+	
 	private static SearchParameterMap mapOf(ReferenceAndListParam patient, ReferenceAndListParam encounter,
 	        TokenAndListParam code, TokenAndListParam id, TokenAndListParam status, ReferenceAndListParam location,
 	        ReferenceAndListParam visit, DateRangeParam lastUpdated, Set<Include> includes, Set<Include> revIncludes,
@@ -55,6 +82,61 @@ public class MedicationRequestSearchGuardTest {
 		    () -> MedicationRequestSearchGuard.requireScope(noParams));
 
 		assertThat(e.getMessage(), equalTo(MedicationRequestSearchGuard.MISSING_SCOPE_MESSAGE));
+	}
+	
+	@Test
+	public void requireScope_shouldRejectScopeParametersThatCarryNoValue() {
+		// HAPI binds ?patient= to a reference with a blank value, and ?patient:missing=false to one that only has
+		// the missing flag set; both are non-empty parameters that scope nothing
+		List<SearchParameterMap> maps = Arrays.asList(
+		    mapOf(parsedReference("patient", null, ""), null, null, null, null, null, null, null, null, null, null),
+		    mapOf(null, parsedReference("encounter", null, ""), null, null, null, null, null, null, null, null, null),
+		    mapOf(null, null, null, null, null, null, parsedReference("visit", null, ""), null, null, null, null),
+		    mapOf(null, null, null, parsedToken("_id", null, ""), null, null, null, null, null, null, null),
+		    mapOf(parsedReference("patient", ":missing", "false"), null, null, null, null, null, null, null, null, null,
+		        null),
+		    mapOf(parsedReference("patient", ":missing", "true"), null, null, null, null, null, null, null, null, null,
+		        null),
+		    mapOf(null, null, null, parsedToken("_id", ":missing", "false"), null, null, null, null, null, null, null));
+		
+		for (SearchParameterMap map : maps) {
+			assertThrows(InvalidRequestException.class, () -> MedicationRequestSearchGuard.requireScope(map));
+		}
+		assertThrows(InvalidRequestException.class, () -> MedicationRequestSearchGuard.requireScope(
+		    parsedReference("patient", null, ""), parsedToken("_id", ":missing", "false")));
+	}
+	
+	@Test
+	public void requireScope_shouldAcceptReferencesWithAnIdInTheSupportedForms() {
+		MedicationRequestSearchGuard.requireScope(mapOf(parsedReference("patient", null, "abc"), null, null, null, null,
+		    null, null, null, null, null, null));
+		MedicationRequestSearchGuard.requireScope(mapOf(parsedReference("patient", null, "Patient/abc"), null, null, null,
+		    null, null, null, null, null, null, null));
+		MedicationRequestSearchGuard.requireScope(mapOf(parsedReference("patient", ".identifier", "12345"), null, null,
+		    null, null, null, null, null, null, null, null));
+		MedicationRequestSearchGuard.requireScope(mapOf(null, null, null, parsedToken("_id", null, "abc"), null, null, null,
+		    null, null, null, null));
+	}
+	
+	@Test
+	public void isRunByFhir2IncludeSearch_shouldBeFalseForADirectCall() {
+		assertThat(MedicationRequestSearchGuard.isRunByFhir2IncludeSearch(), equalTo(false));
+	}
+	
+	@Test
+	public void isRunByFhir2IncludeSearch_shouldBeTrueForTheSearchesFhir2RunsToResolveRevIncludes() {
+		FhirMedicationRequestService service = mock(FhirMedicationRequestService.class);
+		boolean[] seen = new boolean[1];
+		when(service.searchForMedicationRequests(any())).thenAnswer(invocation -> {
+			seen[0] = MedicationRequestSearchGuard.isRunByFhir2IncludeSearch();
+			return null;
+		});
+		MedicationRevIncludeSearch include = new MedicationRevIncludeSearch();
+		ReflectionTestUtils.setField(include, "medicationRequestService", service);
+		
+		include.resolveMedicationRevInclude();
+		
+		assertThat(seen[0], equalTo(true));
 	}
 	
 	@Test
@@ -134,5 +216,12 @@ public class MedicationRequestSearchGuardTest {
 	@Test
 	public void requireScope_withIndividualParameters_shouldAcceptWhenOneHasAValue() {
 		MedicationRequestSearchGuard.requireScope(null, new ReferenceAndListParam(), ref("Patient", "p"));
+	}
+	
+	private static class MedicationRevIncludeSearch extends SearchQueryIncludeImpl {
+		
+		void resolveMedicationRevInclude() {
+			handleMedicationReverseInclude(ref("Medication", "m"), "MedicationRequest", new HashSet<>(), new HashSet<>());
+		}
 	}
 }
